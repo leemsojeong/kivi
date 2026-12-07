@@ -191,7 +191,25 @@ function App() {
             <section
               aria-label="메인 콘텐츠 영역"
               className="min-h-80 border border-foreground/50 bg-background p-4 md:min-h-[520px]"
-            />
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <h4 style={{ margin: 0 }}>Quiz 01. 타이타닉호에 탄 승객은 총 몇 명인가요?</h4>
+
+                <button
+                  type="button"
+                  style={{
+                    background: "transparent",
+                    border: "1px solid currentColor",
+                    color: "inherit",
+                    padding: "4px 8px",
+                    whiteSpace: "nowrap",
+                    cursor: "pointer",
+                  }}
+                >
+                  정답 확인
+                </button>
+              </div>
+            </section>
 
             <aside
               aria-label="항목 목록"
