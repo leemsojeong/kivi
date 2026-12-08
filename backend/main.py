@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from supabase import create_client
 
+from titanic.controller.titanic_controller import router as titanic_router
+
 try:
     from supabase_auth.errors import AuthApiError
 except ImportError:
@@ -24,6 +26,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+app.include_router(titanic_router)
 
 CAPITALS = {
     "한국": "서울",
