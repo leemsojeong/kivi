@@ -1,18 +1,72 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Home, Search, User } from "lucide-react";
+import {
+  AtSign,
+  BookOpen,
+  Bot,
+  Camera,
+  CodeXml,
+  Globe,
+  GraduationCap,
+  Home,
+  Mail,
+  Search,
+  SquarePlay,
+  User,
+} from "lucide-react";
 import "./index.css";
 import { Chat } from "./Chat";
 import { LoginForm } from "@/components/login-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-type Page = "home" | "login" | "chat";
+type Page = "home" | "login" | "chat" | "titanic";
 
 function getPageFromPath(pathname: string, loggedIn: boolean): Page {
   if (pathname === "/login") return "login";
+  if (pathname === "/titanic") return "titanic";
   if (pathname === "/chat" && loggedIn) return "chat";
   return "home";
+}
+
+const REMOTE_TOP_ICONS = [
+  { label: "홈", Icon: Home, active: true },
+  { label: "학습", Icon: GraduationCap, active: false },
+  { label: "어시스턴트", Icon: Bot, active: false },
+  { label: "코드", Icon: CodeXml, active: false },
+  { label: "문서", Icon: BookOpen, active: false },
+];
+
+const REMOTE_BOTTOM_ICONS = [
+  { label: "영상", Icon: SquarePlay },
+  { label: "사진", Icon: Camera },
+  { label: "멘션", Icon: AtSign },
+  { label: "웹", Icon: Globe },
+  { label: "메일", Icon: Mail },
+];
+
+function TitanicIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.65}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M10.2 2v13" />
+      <path d="M10.2 2.4c1.7-.4 3 .6 4.8 0l-1 1.3 1 1.2c-1.8.6-3.1-.4-4.8 0" />
+      <path d="M10.2 5.8 4.4 13.4h5.8" />
+      <path d="M10.2 5.8c2.7 2.1 5 4.8 6.8 7.6h-6.8" />
+      <path d="M3.2 15h17.6c-.8 2.8-2.2 4.6-4.1 5.5" />
+      <path d="M3.2 15c.8 2.8 2.2 4.6 4.1 5.5" />
+      <path d="M4 17.2h16" />
+      <path d="M2 20.5Q3.8 22 5.4 20.2Q7.1 22 8.8 20.2Q10.5 22 12.2 20.2Q13.9 22 15.6 20.2Q17.3 22 19 20.2Q20.5 21.8 22 20.5" />
+    </svg>
+  );
 }
 
 function App() {
@@ -33,7 +87,13 @@ function App() {
 
   function navigate(nextPage: Page) {
     const targetPath =
-      nextPage === "login" ? "/login" : nextPage === "chat" ? "/chat" : "/";
+      nextPage === "login"
+        ? "/login"
+        : nextPage === "titanic"
+          ? "/titanic"
+          : nextPage === "chat"
+            ? "/chat"
+            : "/";
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, "", targetPath);
     }
@@ -84,6 +144,10 @@ function App() {
     );
   }
 
+  if (page === "titanic") {
+    return <main className="min-h-svh w-full bg-background" />;
+  }
+
   if (page === "chat" && loggedIn) {
     return (
       <main style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 16px)", maxWidth: 760, marginInline: "auto", paddingInline: 12, boxSizing: "border-box", fontFamily: "system-ui, sans-serif" }}>
@@ -100,19 +164,71 @@ function App() {
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <div className="mx-auto flex w-full max-w-6xl flex-col px-6 py-6 md:px-10 md:py-8">
-        <header className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
+      <aside
+        aria-label="리모컨"
+        className="fixed top-4 bottom-4 left-4 z-40 flex w-14 flex-col items-center justify-between overflow-y-auto rounded-full border border-border bg-background/95 py-2 shadow-xs"
+      >
+        <div className="flex flex-col items-center gap-1.5">
+          {REMOTE_TOP_ICONS.map(({ label, Icon, active }) => (
             <Button
+              key={label}
               type="button"
               variant="ghost"
-              aria-label="홈"
-              onClick={() => navigate("home")}
-              className="gap-2 text-base font-medium"
+              size="icon"
+              aria-label={label}
+              onClick={active ? () => navigate("home") : undefined}
+              className={
+                active
+                  ? "size-10 rounded-2xl bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20"
+                  : "size-10 rounded-2xl text-muted-foreground hover:text-foreground"
+              }
             >
-              <Home className="size-7" strokeWidth={1.75} />
-              <span>kivi</span>
+              <Icon className="size-5" strokeWidth={1.75} />
             </Button>
+          ))}
+        </div>
+
+        <div className="flex flex-col items-center gap-1.5">
+          {REMOTE_BOTTOM_ICONS.map(({ label, Icon }) => (
+            <Button
+              key={label}
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={label}
+              className="size-10 rounded-2xl text-muted-foreground hover:text-foreground"
+            >
+              <Icon className="size-5" strokeWidth={1.75} />
+            </Button>
+          ))}
+        </div>
+      </aside>
+      <div className="mx-auto flex w-full max-w-6xl flex-col py-6 pr-6 pl-24 md:py-8 md:pr-10 xl:px-10">
+        <header className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label="홈"
+                onClick={() => navigate("home")}
+                className="gap-2 text-sm font-normal"
+              >
+                <Home className="size-6" strokeWidth={1.75} />
+                <span>kivi</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label="타이타닉"
+                onClick={() => navigate("titanic")}
+                className="gap-2 text-sm font-normal"
+              >
+                <TitanicIcon className="size-6" />
+                <span>타이타닉</span>
+              </Button>
+            </div>
 
             {loggedIn ? (
               <Button
