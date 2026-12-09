@@ -65,8 +65,10 @@ class TitanicService():
             "model": self.best_name,
         }
 if __name__ == "__main__":
-   dataset = TitanicService.extract_train_data()
-   
+    service = TitanicService()
+    print(service.summary())
+    print(service.predict("female", 29, 1))
+
 
 @lru_cache
 def get_titanic_service() -> TitanicService:
