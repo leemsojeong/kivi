@@ -1,5 +1,7 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
+"use client";
+
+import { type ReactNode, useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AtSign,
   BookOpen,
@@ -11,26 +13,12 @@ import {
   Home,
   Mail,
   Moon,
-  Search,
   SquarePlay,
   Sun,
   User,
 } from "lucide-react";
-import "./index.css";
-import { Chat } from "./Chat";
-import { Titanic } from "./Titanic";
-import { LoginForm } from "@/components/login-form";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-
-type Page = "home" | "login" | "chat" | "titanic";
-
-function getPageFromPath(pathname: string, loggedIn: boolean): Page {
-  if (pathname === "/login") return "login";
-  if (pathname === "/titanic") return "titanic";
-  if (pathname === "/chat" && loggedIn) return "chat";
-  return "home";
-}
+import { useAppStore } from "@/lib/store";
 
 const REMOTE_TOP_ICONS = [
   { label: "홈", Icon: Home, active: true },
@@ -201,7 +189,7 @@ function Navigation({
   onToggleTheme,
 }: {
   loggedIn: boolean;
-  onNavigate: (page: Page) => void;
+  onNavigate: (path: string) => void;
   dark: boolean;
   onToggleTheme: () => void;
 }) {
@@ -212,7 +200,7 @@ function Navigation({
           type="button"
           variant="ghost"
           aria-label="홈"
-          onClick={() => onNavigate("home")}
+          onClick={() => onNavigate("/")}
           className="gap-2 text-sm font-normal"
         >
           <Home className="size-6" strokeWidth={1.75} />
@@ -223,7 +211,7 @@ function Navigation({
           type="button"
           variant="ghost"
           aria-label="타이타닉"
-          onClick={() => onNavigate("titanic")}
+          onClick={() => onNavigate("/titanic")}
           className="gap-2 text-sm font-normal"
         >
           <TitanicIcon className="size-6" />
@@ -236,7 +224,7 @@ function Navigation({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => onNavigate("chat")}
+            onClick={() => onNavigate("/chat")}
             className="gap-2 text-sm font-normal"
           >
             <User className="size-6" strokeWidth={1.75} />
@@ -246,7 +234,7 @@ function Navigation({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => onNavigate("login")}
+            onClick={() => onNavigate("/login")}
             className="gap-2 text-sm font-normal"
           >
             <User className="size-6" strokeWidth={1.75} />
@@ -267,194 +255,31 @@ function Navigation({
   );
 }
 
-function App() {
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [page, setPage] = useState<Page>(() =>
-    getPageFromPath(window.location.pathname, false)
-  );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [dark, setDark] = useState(true);
+export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const loggedIn = useAppStore((state) => state.loggedIn);
+  const dark = useAppStore((state) => state.dark);
+  const toggleDark = useAppStore((state) => state.toggleDark);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
-  useEffect(() => {
-    function handlePopState() {
-      setPage(getPageFromPath(window.location.pathname, loggedIn));
-    }
-
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [loggedIn]);
-
-  function navigate(nextPage: Page) {
-    const targetPath =
-      nextPage === "login"
-        ? "/login"
-        : nextPage === "titanic"
-          ? "/titanic"
-          : nextPage === "chat"
-            ? "/chat"
-            : "/";
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState(null, "", targetPath);
-    }
-    setPage(nextPage);
-  }
-
-  async function handleLogin(email: string, password: string) {
-    let response: Response;
-    try {
-      response = await fetch("http://127.0.0.1:8080/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-    } catch {
-      throw new Error("백엔드에 연결할 수 없습니다.");
-    }
-
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result?.success) {
-      throw new Error(result?.detail ?? "로그인에 실패했습니다.");
-    }
-
-    setLoggedIn(true);
-    navigate("chat");
-  }
-
-  let content: ReactNode;
-  if (page === "login") {
-    content = (
-      <div className="flex flex-1 items-center justify-center">
-        <div className="w-full max-w-sm">
-          <LoginForm onLogin={handleLogin} />
-        </div>
-      </div>
-    );
-  } else if (page === "titanic") {
-    content = <Titanic />;
-  } else if (page === "chat" && loggedIn) {
-    content = (
-      <main style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, width: "100%", maxWidth: 760, marginInline: "auto", fontFamily: "system-ui, sans-serif" }}>
-        <h1>내비서</h1>
-        <Chat />
-      </main>
-    );
-  } else {
-    content = (
-      <>
-        <section aria-label="히어로" className="mt-8 flex flex-col items-center gap-3 py-10 text-center">
-          <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">kivi</h1>
-          <p className="text-base text-muted-foreground md:text-lg">
-            데이터로 배우고, 질문으로 답을 찾는 나만의 학습 공간
-          </p>
-        </section>
-        <div className="mx-auto mt-4 w-full max-w-lg">
-          <div className="relative flex items-center">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground"
-            />
-            <Input
-              type="search"
-              aria-label="search"
-              placeholder="search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              className="h-11 rounded-xl border-foreground/50 bg-background pl-10 text-sm"
-            />
-          </div>
-        </div>
-        <main className="mt-6 flex flex-col gap-5">
-          <section
-            aria-label="메인 배너 영역"
-            className="relative h-48 w-full overflow-hidden border border-foreground/50 bg-background md:h-60"
-          >
-            <svg
-              aria-hidden="true"
-              className="absolute inset-0 size-full text-foreground/45"
-              preserveAspectRatio="none"
-              viewBox="0 0 100 100"
-            >
-              <line
-                x1="0"
-                y1="0"
-                x2="100"
-                y2="100"
-                stroke="currentColor"
-                strokeWidth="1"
-                vectorEffect="non-scaling-stroke"
-              />
-              <line
-                x1="100"
-                y1="0"
-                x2="0"
-                y2="100"
-                stroke="currentColor"
-                strokeWidth="1"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-          </section>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-[1.35fr_1fr]">
-            <section
-              aria-label="메인 콘텐츠 영역"
-              className="min-h-80 border border-foreground/50 bg-background p-4 md:min-h-[520px]"
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <h4 style={{ margin: 0 }}>Quiz 01. 타이타닉호에 탄 승객은 총 몇 명인가요?</h4>
-
-                <button
-                  type="button"
-                  style={{
-                    background: "transparent",
-                    border: "1px solid currentColor",
-                    color: "inherit",
-                    padding: "4px 8px",
-                    whiteSpace: "nowrap",
-                    cursor: "pointer",
-                  }}
-                >
-                  정답 확인
-                </button>
-              </div>
-            </section>
-
-            <aside
-              aria-label="항목 목록"
-              className="min-h-80 border border-foreground/50 bg-background p-3 md:min-h-[520px]"
-            >
-              <ul className="space-y-1 text-sm text-foreground">
-                <li>Item One</li>
-                <li>Item Two</li>
-                <li>Item Three</li>
-              </ul>
-            </aside>
-          </div>
-        </main>
-      </>
-    );
-  }
-
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <Remote onHome={() => navigate("home")} />
+      <Remote onHome={() => router.push("/")} />
       <div
-        className={`mx-auto flex w-full max-w-6xl flex-col py-6 pr-6 pl-24 md:py-8 md:pr-10 xl:px-10 ${page === "chat" ? "h-svh" : "min-h-svh"}`}
+        className={`mx-auto flex w-full max-w-6xl flex-col py-6 pr-6 pl-24 md:py-8 md:pr-10 xl:px-10 ${pathname === "/chat" && loggedIn ? "h-svh" : "min-h-svh"}`}
       >
         <Navigation
           loggedIn={loggedIn}
-          onNavigate={navigate}
+          onNavigate={(path) => router.push(path)}
           dark={dark}
-          onToggleTheme={() => setDark((value) => !value)}
+          onToggleTheme={toggleDark}
         />
-        {content}
+        {children}
       </div>
     </div>
   );
 }
-
-createRoot(document.getElementById("root")!).render(<App />);

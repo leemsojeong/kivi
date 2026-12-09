@@ -1,9 +1,18 @@
+"use client";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { Ship } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-const API = "http://127.0.0.1:8080";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { API_URL } from "@/lib/api";
 
 type Summary = {
   train_count: number;
@@ -19,8 +28,16 @@ type Prediction = { survived: boolean; probability: number; model: string };
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 
-const fieldClass =
-  "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+const SEX_OPTIONS = [
+  { value: "female", label: "여성" },
+  { value: "male", label: "남성" },
+];
+
+const PCLASS_OPTIONS = [
+  { value: "1", label: "1등석" },
+  { value: "2", label: "2등석" },
+  { value: "3", label: "3등석" },
+];
 
 export function Titanic() {
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -34,14 +51,14 @@ export function Titanic() {
   const [predicting, setPredicting] = useState(false);
 
   useEffect(() => {
-    fetch(`${API}/titanic/summary`)
+    fetch(`${API_URL}/titanic/summary`)
       .then((response) => {
         if (!response.ok) throw new Error();
         return response.json();
       })
       .then(setSummary)
       .catch(() => setSummaryError("백엔드에서 타이타닉 데이터를 불러오지 못했습니다."));
-    fetch(`${API}/titanic`)
+    fetch(`${API_URL}/titanic`)
       .then((response) => {
         if (!response.ok) throw new Error();
         return response.json();
@@ -61,7 +78,7 @@ export function Titanic() {
     setPredicting(true);
     setPredictError("");
     try {
-      const response = await fetch(`${API}/titanic/predict`, {
+      const response = await fetch(`${API_URL}/titanic/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sex, age: Number(age), pclass: Number(pclass) }),
@@ -148,16 +165,27 @@ export function Titanic() {
               <h2 className="font-semibold">나의 생존 가능성 예측</h2>
               <p className="text-xs text-muted-foreground">내가 타이타닉에 탑승했다면?</p>
             </div>
-            <label className="flex flex-col gap-1.5 text-xs">
-              성별
-              <select value={sex} onChange={(e) => setSex(e.target.value)} className={fieldClass}>
-                <option value="female">여성</option>
-                <option value="male">남성</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-xs">
-              나이
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs font-normal">성별</Label>
+              <Select items={SEX_OPTIONS} value={sex} onValueChange={(value) => value && setSex(value)}>
+                <SelectTrigger aria-label="성별" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEX_OPTIONS.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="age" className="text-xs font-normal">
+                나이
+              </Label>
               <Input
+                id="age"
                 type="number"
                 min={0}
                 max={100}
@@ -166,15 +194,22 @@ export function Titanic() {
                 onChange={(e) => setAge(e.target.value)}
                 className="h-10"
               />
-            </label>
-            <label className="flex flex-col gap-1.5 text-xs">
-              객실 등급
-              <select value={pclass} onChange={(e) => setPclass(e.target.value)} className={fieldClass}>
-                <option value="1">1등석</option>
-                <option value="2">2등석</option>
-                <option value="3">3등석</option>
-              </select>
-            </label>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs font-normal">객실 등급</Label>
+              <Select items={PCLASS_OPTIONS} value={pclass} onValueChange={(value) => value && setPclass(value)}>
+                <SelectTrigger aria-label="객실 등급" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PCLASS_OPTIONS.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button
               type="submit"
               disabled={predicting}
