@@ -18,3 +18,12 @@ def get_titanic_summary():
 @router.post("/titanic/predict")
 def predict_survival(passenger: PassengerInput):
     return get_titanic_service().predict(passenger.sex, passenger.age, passenger.pclass)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.include_router(router)
+    uvicorn.run(app, port=8001)
