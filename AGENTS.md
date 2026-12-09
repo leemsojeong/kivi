@@ -1,1 +1,1 @@
-@CLADUE.md
+@CLAUDE.md
