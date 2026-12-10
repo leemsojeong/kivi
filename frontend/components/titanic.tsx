@@ -107,7 +107,7 @@ export function Titanic() {
         className="h-56 w-full rounded-2xl border border-border md:h-80"
         style={{
           background:
-            "url(/titanic-hero.png) center / cover no-repeat, linear-gradient(180deg, #0b1526 0%, #13284a 55%, #0a1a2e 56%, #04101c 100%)",
+            "linear-gradient(180deg, #0b1526 0%, #13284a 55%, #0a1a2e 56%, #04101c 100%)",
         }}
       />
 

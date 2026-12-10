@@ -10,7 +10,6 @@ class PassengerInput(BaseModel):
 
 
 class TitanicCounts(BaseModel):
-    length: int
     train_count: int
     test_count: int
     survived_count: int

@@ -70,7 +70,6 @@ class TitanicService():
         test = pd.read_csv(TEST_CSV)
         survived_count = int(train["Survived"].sum())
         return {
-            "length": len(train),
             "train_count": len(train),
             "test_count": len(test),
             "survived_count": survived_count,

@@ -4,3 +4,5 @@ supabase
 python-dotenv
 pandas
 scikit-learn
+seaborn
+
