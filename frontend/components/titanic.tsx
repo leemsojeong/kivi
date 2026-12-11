@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Ship } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,10 +95,10 @@ export function Titanic() {
   }
 
   const stats = [
-    { step: "1. 데이터 탐색", label: "학습 데이터", value: counts && `${counts.train_count}명` },
-    { step: "2. 전처리", label: "테스트 데이터", value: counts && `${counts.test_count}명` },
-    { step: "3. 모델 학습", label: "학습 데이터 생존자", value: counts && `${counts.survived_count}명` },
-    { step: "4. 생존 예측", label: "학습 데이터 생존율", value: counts && percent(counts.survival_rate) },
+    { step: "1. 데이터 탐색", label: "학습 데이터", value: counts && `${counts.train_count}명`, href: "/titanic/train" },
+    { step: "2. 전처리", label: "테스트 데이터", value: counts && `${counts.test_count}명`, href: "/titanic/test" },
+    { step: "3. 모델 학습", label: "학습 데이터 생존자", value: counts && `${counts.survived_count}명`, href: "/titanic/survived" },
+    { step: "4. 생존 예측", label: "학습 데이터 생존율", value: counts && percent(counts.survival_rate), href: null },
   ];
 
   return (
@@ -126,12 +127,20 @@ export function Titanic() {
         {summaryError && <p className="mt-4 text-sm text-destructive">{summaryError}</p>}
 
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {stats.map(({ step, label, value }) => (
+          {stats.map(({ step, label, value, href }) => (
             <div key={step} className="flex flex-col gap-2">
               <span className="text-xs text-muted-foreground">{step}</span>
               <div className="rounded-xl border border-border bg-background/40 p-3">
                 <p className="text-xs text-muted-foreground">{label}</p>
-                <p className="mt-1 text-2xl font-semibold">{value ?? "—"}</p>
+                <p className="mt-1 text-2xl font-semibold">
+                  {href && value ? (
+                    <Link href={href} className="underline underline-offset-4 hover:text-emerald-300">
+                      {value}
+                    </Link>
+                  ) : (
+                    value ?? "—"
+                  )}
+                </p>
               </div>
             </div>
           ))}

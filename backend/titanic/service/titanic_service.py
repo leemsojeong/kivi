@@ -65,6 +65,28 @@ class TitanicService():
         logger.info("train_data 길이: %d", len(train_data))
         return train_data
 
+    def get_train_passengers(self):
+        return [
+            {
+                "passenger_id": int(row["PassengerId"]),
+                "survived": int(row["Survived"]),
+                "pclass": int(row["Pclass"]),
+                "name": row["Name"],
+                "gender": row["Sex"],
+                "age": float(row["Age"]) if row["Age"] else None,
+                "sib_sp": int(row["SibSp"]),
+                "parch": int(row["Parch"]),
+                "ticket": row["Ticket"],
+                "fare": float(row["Fare"]),
+                "cabin": row["Cabin"] or None,
+                "embarked": row["Embarked"] or None,
+            }
+            for row in self.extract_train_data()
+        ]
+
+    def get_survivors(self):
+        return [passenger for passenger in self.get_train_passengers() if passenger["survived"] == 1]
+
     def get_counts(self):
         train = pd.read_csv(TRAIN_CSV)
         test = pd.read_csv(TEST_CSV)

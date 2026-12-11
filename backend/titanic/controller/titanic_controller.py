@@ -1,23 +1,38 @@
 from fastapi import APIRouter
 
-from titanic.model.titanic_model import PassengerInput, Prediction, TitanicCounts, TitanicSummary
+from titanic.model.titanic_model import PassengerInput, Prediction, TitanicCounts, TitanicSummary, TrainPassenger
 from titanic.service.titanic_service import TitanicService
 
 router = APIRouter()
 
-@router.get("/titanic", response_model=TitanicCounts)
-async def get_titanic():
+@router.get("/titanic")
+def get_titanic():
     return TitanicService().get_counts()
 
 
+@router.get("/titanic/train", response_model=list[TrainPassenger])
+def get_titanic_train():
+    return TitanicService().get_train_passengers()
+
+
 @router.get("/titanic/summary", response_model=TitanicSummary)
-def get_titanic_summary():
+def get_titanic_algorithms():
     return TitanicService().get_summary()
 
 
 @router.post("/titanic/predict", response_model=Prediction)
-def predict_titanic(passenger: PassengerInput):
+def predict_titanic_survival(passenger: PassengerInput):
     return TitanicService().predict(passenger.sex, passenger.age, passenger.pclass)
+
+
+@router.get("/titanic/test")
+def get_titanic_summary():
+    return None
+
+
+@router.get("/titanic/survivors", response_model=list[TrainPassenger])
+def get_titanic_survivors():
+    return TitanicService().get_survivors()
 
 
 if __name__ == "__main__":

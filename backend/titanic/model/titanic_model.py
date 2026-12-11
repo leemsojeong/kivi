@@ -29,3 +29,18 @@ class Prediction(BaseModel):
     survived: bool
     probability: float
     model: str
+
+
+class TrainPassenger(BaseModel):
+    passenger_id: int
+    survived: int
+    pclass: int
+    name: str
+    gender: str
+    age: float | None
+    sib_sp: int
+    parch: int
+    ticket: str
+    fare: float
+    cabin: str | None
+    embarked: str | None
