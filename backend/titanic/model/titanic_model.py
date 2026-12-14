@@ -31,6 +31,36 @@ class Prediction(BaseModel):
     model: str
 
 
+class FeatureInfo(BaseModel):
+    feature: str
+    korean_name: str
+    data_type: str
+    scale: str
+    missing_count: int
+    outlier_count: int | None
+
+
+class FeatureSelection(BaseModel):
+    feature: Literal[
+        "PassengerId", "Pclass", "Name", "Sex", "Age", "SibSp",
+        "Parch", "Ticket", "Fare", "Cabin", "Embarked",
+    ]
+    method: Literal[
+        "keep_as_is", "label_encoding", "one_hot_encoding", "binning",
+        "standardization", "drop_missing_rows", "mark_missing_value", "drop_feature",
+    ]
+
+
+class PreprocessRequest(BaseModel):
+    selections: list[FeatureSelection] = Field(min_length=1)
+
+
+class PreprocessResult(BaseModel):
+    row_count: int
+    columns: list[str]
+    rows: list[dict[str, int | float | str | None]]
+
+
 class TrainPassenger(BaseModel):
     passenger_id: int
     survived: int

@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
-from titanic.model.titanic_model import PassengerInput, Prediction, TitanicCounts, TitanicSummary, TrainPassenger
+from titanic.model.titanic_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
 from titanic.service.titanic_service import TitanicService
 
 router = APIRouter()
@@ -18,6 +18,19 @@ def get_titanic_train():
 @router.get("/titanic/summary", response_model=TitanicSummary)
 def get_titanic_algorithms():
     return TitanicService().get_summary()
+
+
+@router.get("/titanic/features", response_model=list[FeatureInfo])
+def get_titanic_features():
+    return TitanicService().get_features()
+
+
+@router.post("/titanic/preprocess", response_model=PreprocessResult)
+def preprocess_titanic(request: PreprocessRequest):
+    try:
+        return TitanicService().preprocess([selection.model_dump() for selection in request.selections])
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
 
 @router.post("/titanic/predict", response_model=Prediction)

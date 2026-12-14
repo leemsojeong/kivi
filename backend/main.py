@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from supabase import create_client
 
+from launcher.feature.controller.feature_controller import router as feature_router
 from titanic.controller.titanic_controller import router as titanic_router
 
 try:
@@ -34,6 +35,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 app.include_router(titanic_router)
+app.include_router(feature_router)
 
 CAPITALS = {
     "한국": "서울",

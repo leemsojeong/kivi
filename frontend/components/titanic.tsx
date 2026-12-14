@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Ship } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,6 +14,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { API_URL } from "@/lib/api";
 
 type Summary = {
@@ -26,6 +35,33 @@ type Summary = {
 type Counts = Omit<Summary, "algorithms">;
 
 type Prediction = { survived: boolean; probability: number; model: string };
+
+type FeatureInfo = {
+  feature: string;
+  korean_name: string;
+  data_type: string;
+  scale: string;
+  missing_count: number;
+  outlier_count: number | null;
+};
+
+type PreprocessResult = {
+  row_count: number;
+  columns: string[];
+  rows: Record<string, number | string | null>[];
+};
+
+const METHOD_OPTIONS = [
+  { value: null, label: "선택" },
+  { value: "keep_as_is", label: "그대로 사용" },
+  { value: "label_encoding", label: "라벨 인코딩" },
+  { value: "one_hot_encoding", label: "원-핫 인코딩" },
+  { value: "binning", label: "구간화" },
+  { value: "standardization", label: "표준화" },
+  { value: "drop_missing_rows", label: "결측 행 제거" },
+  { value: "mark_missing_value", label: "결측을 별도 값으로 표시" },
+  { value: "drop_feature", label: "피처 제거" },
+];
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 
@@ -50,6 +86,23 @@ export function Titanic() {
   const [prediction, setPrediction] = useState<Prediction | null>(null);
   const [predictError, setPredictError] = useState("");
   const [predicting, setPredicting] = useState(false);
+  const [features, setFeatures] = useState<FeatureInfo[]>([]);
+  const [featureError, setFeatureError] = useState("");
+  const [usedFeatures, setUsedFeatures] = useState<Record<string, boolean>>({});
+  const [methods, setMethods] = useState<Record<string, string | null>>({});
+  const [preprocessResult, setPreprocessResult] = useState<PreprocessResult | null>(null);
+  const [preprocessError, setPreprocessError] = useState("");
+  const [preprocessing, setPreprocessing] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_URL}/titanic/features`)
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(setFeatures)
+      .catch(() => setFeatureError("백엔드에서 피처 정보를 불러오지 못했습니다."));
+  }, []);
 
   useEffect(() => {
     fetch(`${API_URL}/titanic/summary`)
@@ -91,6 +144,45 @@ export function Titanic() {
       setPredictError("예측에 실패했습니다. 입력값과 백엔드 연결을 확인하세요.");
     } finally {
       setPredicting(false);
+    }
+  }
+
+  async function applyPreprocess() {
+    const checked = features.filter(({ feature }) => usedFeatures[feature]);
+    if (checked.length === 0) {
+      setPreprocessResult(null);
+      setPreprocessError("사용할 피처를 하나 이상 체크하세요.");
+      return;
+    }
+    const missingMethod = checked.filter(({ feature }) => !methods[feature]);
+    if (missingMethod.length > 0) {
+      setPreprocessResult(null);
+      setPreprocessError(
+        `처리 방법을 선택하세요: ${missingMethod.map(({ korean_name }) => korean_name).join(", ")}`
+      );
+      return;
+    }
+
+    setPreprocessing(true);
+    setPreprocessError("");
+    try {
+      const response = await fetch(`${API_URL}/titanic/preprocess`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          selections: checked.map(({ feature }) => ({ feature, method: methods[feature] })),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(typeof data?.detail === "string" ? data.detail : "전처리 적용에 실패했습니다.");
+      }
+      setPreprocessResult(data);
+    } catch (error) {
+      setPreprocessResult(null);
+      setPreprocessError(error instanceof Error && error.message ? error.message : "전처리 적용에 실패했습니다.");
+    } finally {
+      setPreprocessing(false);
     }
   }
 
@@ -243,6 +335,106 @@ export function Titanic() {
             </div>
           </form>
         </div>
+
+        <section aria-label="피처 엔지니어링" className="mt-4 rounded-xl border border-border bg-background/40 p-4">
+          <h2 className="font-semibold">피처 엔지니어링</h2>
+          <p className="text-xs text-muted-foreground">
+            학습 데이터 기준 · 이상치는 IQR 1.5배 기준 (명목 척도·문자형은 계산하지 않음)
+          </p>
+          {featureError && <p className="mt-3 text-sm text-destructive">{featureError}</p>}
+          <Table className="mt-3">
+            <TableHeader>
+              <TableRow>
+                <TableHead>사용</TableHead>
+                <TableHead>피처</TableHead>
+                <TableHead>데이터 타입</TableHead>
+                <TableHead>척도</TableHead>
+                <TableHead className="text-right">결측치</TableHead>
+                <TableHead className="text-right">이상치</TableHead>
+                <TableHead>처리 방법</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {features.map(({ feature, korean_name, data_type, scale, missing_count, outlier_count }) => (
+                <TableRow key={feature}>
+                  <TableCell>
+                    <Checkbox
+                      aria-label={`${korean_name} 사용`}
+                      checked={usedFeatures[feature] ?? false}
+                      onCheckedChange={(checked) =>
+                        setUsedFeatures((previous) => ({ ...previous, [feature]: checked }))
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    {korean_name} <span className="text-muted-foreground">({feature})</span>
+                  </TableCell>
+                  <TableCell>{data_type}</TableCell>
+                  <TableCell>{scale}</TableCell>
+                  <TableCell className="text-right">{missing_count}</TableCell>
+                  <TableCell className="text-right">{outlier_count ?? "—"}</TableCell>
+                  <TableCell>
+                    <Select
+                      items={METHOD_OPTIONS}
+                      value={methods[feature] ?? null}
+                      onValueChange={(value) => setMethods((previous) => ({ ...previous, [feature]: value }))}
+                    >
+                      <SelectTrigger aria-label={`${korean_name} 처리 방법`} className="w-44">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {METHOD_OPTIONS.map(({ value, label }) => (
+                          <SelectItem key={label} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          <div className="mt-4 flex items-center gap-3">
+            <Button
+              type="button"
+              onClick={applyPreprocess}
+              disabled={preprocessing || features.length === 0}
+              className="h-10 rounded-lg bg-emerald-300 text-emerald-950 hover:bg-emerald-200"
+            >
+              {preprocessing ? "적용 중..." : "전처리 적용"}
+            </Button>
+            {preprocessError && <p className="text-sm text-destructive">{preprocessError}</p>}
+          </div>
+
+          {preprocessResult && (
+            <div aria-live="polite" className="mt-4">
+              <p className="text-xs text-muted-foreground">
+                전처리 결과 미리보기 (저장되지 않음) · {preprocessResult.row_count}행 ·{" "}
+                {preprocessResult.columns.length}열 · 앞 {preprocessResult.rows.length}행 표시
+              </p>
+              <Table className="mt-2">
+                <TableHeader>
+                  <TableRow>
+                    {preprocessResult.columns.map((column) => (
+                      <TableHead key={column}>{column}</TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {preprocessResult.rows.map((row, index) => (
+                    <TableRow key={index}>
+                      {preprocessResult.columns.map((column) => (
+                        <TableCell key={column}>{row[column] ?? "—"}</TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
       </section>
     </main>
   );
