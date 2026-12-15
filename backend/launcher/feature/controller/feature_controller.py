@@ -8,7 +8,7 @@ router = APIRouter(prefix="/feature")
 
 @router.get("")
 def feature():
-    return {"message" : "Feature engineer"}
+    return {"message" : "Feature engineer is working"}
 
 
 @router.post("/upload", response_model=UploadResult)

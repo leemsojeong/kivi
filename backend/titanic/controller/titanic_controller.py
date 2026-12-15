@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException
 
-from titanic.model.titanic_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
-from titanic.service.titanic_service import TitanicService
+from ..model.processing_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
+from ..service.extract_service import ExtractService
+from ..service.titanic_service import TitanicService
 
 router = APIRouter()
 
@@ -12,7 +13,10 @@ def get_titanic():
 
 @router.get("/titanic/train", response_model=list[TrainPassenger])
 def get_titanic_train():
-    return TitanicService().get_train_passengers()
+    try:
+        return ExtractService().get_train_passengers()
+    except (FileNotFoundError, KeyError, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"학습 데이터를 읽을 수 없습니다: {error}")
 
 
 @router.get("/titanic/summary", response_model=TitanicSummary)
@@ -45,7 +49,10 @@ def get_titanic_summary():
 
 @router.get("/titanic/survivors", response_model=list[TrainPassenger])
 def get_titanic_survivors():
-    return TitanicService().get_survivors()
+    try:
+        return ExtractService().get_survivors()
+    except (FileNotFoundError, KeyError, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"학습 데이터를 읽을 수 없습니다: {error}")
 
 
 if __name__ == "__main__":
