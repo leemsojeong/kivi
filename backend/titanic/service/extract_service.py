@@ -8,6 +8,19 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 TRAIN_CSV = DATA_DIR / "train.csv"
 
 
+def read_csv(file_name: str) -> list[dict[str, str]]:
+    """titanic/data 폴더의 CSV 파일을 행(dict) 목록으로 읽는다."""
+    with open(DATA_DIR / file_name, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    logger.info("%s 길이: %d", file_name, len(rows))
+    return rows
+
+
+def read_train() -> list[dict[str, str]]:
+    """학습 데이터(train.csv)를 읽는다."""
+    return read_csv("train.csv")
+
+
 class ExtractService():
 
     def __init__(self):
