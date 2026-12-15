@@ -32,7 +32,7 @@ def get_titanic_features():
 @router.post("/titanic/preprocess", response_model=PreprocessResult)
 def preprocess_titanic(request: PreprocessRequest):
     try:
-        return TitanicService().preprocess([selection.model_dump() for selection in request.selections])
+        return TitanicService().preview_preprocessing([selection.model_dump() for selection in request.selections])
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
