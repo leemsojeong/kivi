@@ -1,5 +1,7 @@
+import Link from "next/link";
+import { ArrowRight, Ship } from "lucide-react";
 import { SearchBox } from "@/components/search-box";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export default function HomePage() {
   return (
@@ -15,34 +17,32 @@ export default function HomePage() {
       </div>
       <main className="mt-6 flex flex-col gap-5">
         <section
-          aria-label="메인 배너 영역"
-          className="relative h-48 w-full overflow-hidden border border-foreground/50 bg-background md:h-60"
+          aria-label="타이타닉 프로젝트 배너"
+          className="flex h-48 w-full flex-col justify-end gap-3 overflow-hidden rounded-2xl border border-border p-6 text-white md:h-60 md:p-8"
+          style={{
+            background:
+              "linear-gradient(180deg, #0b1526 0%, #13284a 55%, #0a1a2e 56%, #04101c 100%)",
+          }}
         >
-          <svg
-            aria-hidden="true"
-            className="absolute inset-0 size-full text-foreground/45"
-            preserveAspectRatio="none"
-            viewBox="0 0 100 100"
+          <div className="flex items-center gap-2 text-xs text-white/70">
+            <Ship className="size-4" strokeWidth={1.75} />
+            <span>실습 프로젝트 01</span>
+          </div>
+          <div>
+            <h2 className="text-2xl font-semibold md:text-3xl">타이타닉 생존자 예측</h2>
+            <p className="mt-1 text-sm text-white/70">
+              데이터 탐색부터 전처리, 모델 학습까지 머신러닝 과정을 따라가 보세요.
+            </p>
+          </div>
+          <Link
+            href="/titanic"
+            className={buttonVariants({
+              className: "w-fit gap-1.5 bg-emerald-300 text-emerald-950 hover:bg-emerald-200",
+            })}
           >
-            <line
-              x1="0"
-              y1="0"
-              x2="100"
-              y2="100"
-              stroke="currentColor"
-              strokeWidth="1"
-              vectorEffect="non-scaling-stroke"
-            />
-            <line
-              x1="100"
-              y1="0"
-              x2="0"
-              y2="100"
-              stroke="currentColor"
-              strokeWidth="1"
-              vectorEffect="non-scaling-stroke"
-            />
-          </svg>
+            프로젝트 보러 가기
+            <ArrowRight />
+          </Link>
         </section>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-[1.35fr_1fr]">

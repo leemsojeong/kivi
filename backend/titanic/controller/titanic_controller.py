@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 
 from ..model.processing_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
 from ..service.extract_service import ExtractService
+from ..service.predict_service import PredictService
 from ..service.titanic_service import TitanicService
 
 router = APIRouter()
@@ -62,3 +63,8 @@ if __name__ == "__main__":
     app = FastAPI()
     app.include_router(router)
     uvicorn.run(app, port=8001)
+
+
+@router.post("/predict", response_model=Prediction)
+def predict(passenger: PassengerInput):
+    return PredictService().predict(passenger.sex, passenger.age, passenger.pclass)
