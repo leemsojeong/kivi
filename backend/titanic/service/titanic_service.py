@@ -1,8 +1,8 @@
+from pathlib import Path
 import csv
 import json
 import logging
 from functools import lru_cache
-from pathlib import Path
 
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
@@ -13,10 +13,19 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
+from ..model.titanic_model import TitanicModel
+from .extract_service import DATA_DIR, TRAIN_CSV, read_train, read_csv
+
+from ..strategy.learning_strategy import LearningStrategy
+from ..strategy.decision_tree_strategy import DecisionTreeStrategy
+from ..strategy.random_forest_strategy import RandomForestStrategy
+from ..strategy.logistic_regression_strategy import LogisticRegressionStrategy
+from ..strategy.naive_bayes_strategy import NaiveBayesStrategy
+from ..strategy.svm_strategy import SVMStrategy
+from ..strategy.xgboost_strategy import XGBoostStrategy
+
 logger = logging.getLogger(__name__)
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-TRAIN_CSV = DATA_DIR / "train.csv"
 TEST_CSV = DATA_DIR / "test.csv"
 
 # 피처별 한글 이름과 척도(명목/순서/비율). 타깃(Survived)은 피처가 아니므로 제외한다.
@@ -36,7 +45,7 @@ FEATURE_META = {
 
 
 def _features(df: pd.DataFrame, age_median: float) -> pd.DataFrame:
-    """성별, 나이, 객실 등급을 모델 입력으로 변환한다."""
+    """성별, 나이, 객실 등급을 예측 모델 입력으로 변환한다."""
     return pd.DataFrame({
         "sex": (df["Sex"] == "female").astype(int),
         "age": df["Age"].fillna(age_median),
@@ -45,8 +54,8 @@ def _features(df: pd.DataFrame, age_median: float) -> pd.DataFrame:
 
 
 @lru_cache(maxsize=1)
-def _train_models():
-    """4개 알고리즘을 5-fold 교차검증하고, 가장 정확한 모델을 전체 학습 데이터로 학습한다."""
+def _train_prediction_model():
+    """한 승객 예측용: 4개 알고리즘을 5-fold 교차검증하고, 가장 정확한 모델을 전체 학습 데이터로 학습한다."""
     train = pd.read_csv(TRAIN_CSV)
     age_median = float(train["Age"].median())
     x = _features(train, age_median)
@@ -66,42 +75,137 @@ def _train_models():
 
     best_name = scores[0]["name"]
     best_model = algorithms[best_name].fit(x, y)
-    logger.info("타이타닉 모델 학습 완료: 최고 모델 %s", best_name)
-    return scores, best_name, best_model, age_median
+    logger.info("타이타닉 예측 모델 학습 완료: 최고 모델 %s", best_name)
+    return best_name, best_model, age_median
 
 
-class TitanicService():
+@lru_cache(maxsize=1)
+def _strategy_scores() -> tuple[tuple[str, float], ...]:
+    """전략 6개의 5-fold 정확도를 한 번만 계산해 높은 순으로 반환한다."""
+    service = TitanicService()
+    service.preprocess()
+    scores = service.learning()
+    return tuple(sorted(scores.items(), key=lambda item: item[1], reverse=True))
+
+
+class TitanicService:
+    """Context: organizes the workflow and delegates algorithms to strategies."""
+
+    FEATURE_COLUMNS = [
+        "Pclass", "Gender", "Title", "AgeGroup", "FareBand", "Embarked",
+    ]
 
     def __init__(self):
-        pass
+        self.train: pd.DataFrame | None = None
+        self.label: pd.Series | None = None
+        self.test: pd.DataFrame | None = None
+        self.test_ids: list[int] = []
 
-    def extract_train_data(self):
-        with open(TRAIN_CSV, encoding="utf-8") as f:
-            train_data = list(csv.DictReader(f))
-        logger.info("train_data 길이: %d", len(train_data))
-        return train_data
+        self.strategy: LearningStrategy | None = None
+        self.estimator = None
+        self.predictions: list[int] | None = None
 
-    def get_train_passengers(self):
-        return [
-            {
-                "passenger_id": int(row["PassengerId"]),
-                "survived": int(row["Survived"]),
-                "pclass": int(row["Pclass"]),
-                "name": row["Name"],
-                "gender": row["Sex"],
-                "age": float(row["Age"]) if row["Age"] else None,
-                "sib_sp": int(row["SibSp"]),
-                "parch": int(row["Parch"]),
-                "ticket": row["Ticket"],
-                "fare": float(row["Fare"]),
-                "cabin": row["Cabin"] or None,
-                "embarked": row["Embarked"] or None,
-            }
-            for row in self.extract_train_data()
+        self.strategies = [
+            DecisionTreeStrategy(),
+            RandomForestStrategy(),
+            LogisticRegressionStrategy(),
+            NaiveBayesStrategy(),
+            SVMStrategy(),
+            XGBoostStrategy(),
         ]
 
-    def get_survivors(self):
-        return [passenger for passenger in self.get_train_passengers() if passenger["survived"] == 1]
+    @staticmethod
+    def encode_row(row: dict[str, str]) -> dict[str, int]:
+        return TitanicModel.from_row(row).to_features()
+
+    def preprocess(self) -> None:
+        """Load CSV files and encode each passenger."""
+        train_rows = read_train()
+        test_rows = read_csv("test.csv")
+
+        train = pd.DataFrame(
+            [self.encode_row(row) for row in train_rows],
+            columns=self.FEATURE_COLUMNS,
+        )
+        test = pd.DataFrame(
+            [self.encode_row(row) for row in test_rows],
+            columns=self.FEATURE_COLUMNS,
+        )
+        label = pd.Series(
+            [int(row["Survived"]) for row in train_rows],
+            name="Survived",
+        )
+        test_ids = [int(row["PassengerId"]) for row in test_rows]
+
+        self.train, self.test, self.label, self.test_ids = (
+            train, test, label, test_ids
+        )
+        self.estimator = None
+        self.predictions = None
+
+    def modeling(self, strategy: LearningStrategy) -> None:
+        """Select or replace the learning strategy."""
+        self.strategy = strategy
+        self.estimator = None
+        self.predictions = None
+
+    def learning(
+        self, strategy: LearningStrategy | None = None
+    ) -> dict[str, float]:
+        """Evaluate one strategy, or all six if none has been selected."""
+        self._require_preprocessed()
+
+        selected = strategy if strategy is not None else self.strategy
+        strategies = [selected] if selected is not None else self.strategies
+
+        return {
+            strategy.name: float(strategy.execute(self.train, self.label))
+            for strategy in strategies
+        }
+
+    def postprocessing(
+        self, strategy: LearningStrategy | None = None
+    ) -> list[int]:
+        """Fit the selected strategy on the full train set and predict."""
+        self._require_preprocessed()
+
+        selected = strategy if strategy is not None else self.strategy
+        if selected is None:
+            raise RuntimeError("modeling()으로 학습 전략을 먼저 선택하세요.")
+
+        estimator = selected.create_pipeline()
+        estimator.fit(self.train, self.label)
+        predictions = [int(value) for value in estimator.predict(self.test)]
+
+        self.strategy = selected
+        self.estimator = estimator
+        self.predictions = predictions
+
+        return predictions
+
+    def submit(
+        self, output_path: str | Path | None = None
+    ) -> list[dict[str, int]]:
+        """Return Kaggle submission data; optionally save it to a local CSV."""
+        if self.predictions is None:
+            raise RuntimeError("postprocessing()을 먼저 실행하세요.")
+
+        rows = [
+            {"PassengerId": passenger_id, "Survived": survived}
+            for passenger_id, survived in zip(self.test_ids, self.predictions)
+        ]
+
+        if output_path is not None:
+            with Path(output_path).open(
+                "w", encoding="utf-8", newline=""
+            ) as file:
+                writer = csv.DictWriter(
+                    file, fieldnames=["PassengerId", "Survived"]
+                )
+                writer.writeheader()
+                writer.writerows(rows)
+
+        return rows
 
     def get_counts(self):
         train = pd.read_csv(TRAIN_CSV)
@@ -135,7 +239,7 @@ class TitanicService():
             })
         return features
 
-    def preprocess(self, selections: list[dict]):
+    def preview_preprocessing(self, selections: list[dict]):
         """선택한 피처에 처리 방법을 적용한 결과를 저장하지 않고 미리보기로 반환한다."""
         train = pd.read_csv(TRAIN_CSV)
         columns = []
@@ -173,11 +277,15 @@ class TitanicService():
         }
 
     def get_summary(self):
-        scores, _, _, _ = _train_models()
-        return {**self.get_counts(), "algorithms": scores}
+        """학습·테스트 개수와 전략 6개의 정확도(높은 순)를 함께 반환한다."""
+        algorithms = [
+            {"name": name, "accuracy": accuracy}
+            for name, accuracy in _strategy_scores()
+        ]
+        return {**self.get_counts(), "algorithms": algorithms}
 
     def predict(self, sex: str, age: float, pclass: int):
-        _, best_name, best_model, age_median = _train_models()
+        best_name, best_model, age_median = _train_prediction_model()
         passenger = pd.DataFrame([{"Sex": sex, "Age": age, "Pclass": pclass}])
         probability = float(best_model.predict_proba(_features(passenger, age_median))[0][1])
         return {
@@ -186,7 +294,6 @@ class TitanicService():
             "model": best_name,
         }
 
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    TitanicService().extract_train_data()
+    def _require_preprocessed(self) -> None:
+        if self.train is None or self.test is None or self.label is None:
+            raise RuntimeError("preprocess()를 먼저 실행하세요.")

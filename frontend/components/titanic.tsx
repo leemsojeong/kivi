@@ -132,7 +132,7 @@ export function Titanic() {
     setPredicting(true);
     setPredictError("");
     try {
-      const response = await fetch(`${API_URL}/titanic/predict`, {
+      const response = await fetch(`${API_URL}/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sex, age: Number(age), pclass: Number(pclass) }),
@@ -238,104 +238,6 @@ export function Titanic() {
           ))}
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <section aria-label="알고리즘 성능 비교" className="rounded-xl border border-border bg-background/40 p-4">
-            <h2 className="font-semibold">알고리즘 성능 비교</h2>
-            <p className="text-xs text-muted-foreground">5-fold 교차검증 정확도 · 성별, 나이, 객실 등급</p>
-            <ul className="mt-4 flex flex-col gap-4">
-              {(summary?.algorithms ?? []).map(({ name, accuracy }) => (
-                <li key={name}>
-                  <div className="flex justify-between text-xs">
-                    <span>{name}</span>
-                    <span>{percent(accuracy)}</span>
-                  </div>
-                  <div className="mt-1.5 h-2 rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-emerald-300" style={{ width: percent(accuracy) }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <form
-            aria-label="나의 생존 가능성 예측"
-            onSubmit={predict}
-            className="flex flex-col gap-3 rounded-xl border border-border bg-background/40 p-4"
-          >
-            <div>
-              <h2 className="font-semibold">나의 생존 가능성 예측</h2>
-              <p className="text-xs text-muted-foreground">내가 타이타닉에 탑승했다면?</p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-normal">성별</Label>
-              <Select items={SEX_OPTIONS} value={sex} onValueChange={(value) => value && setSex(value)}>
-                <SelectTrigger aria-label="성별" className="h-10 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEX_OPTIONS.map(({ value, label }) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="age" className="text-xs font-normal">
-                나이
-              </Label>
-              <Input
-                id="age"
-                type="number"
-                min={0}
-                max={100}
-                required
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                className="h-10"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-normal">객실 등급</Label>
-              <Select items={PCLASS_OPTIONS} value={pclass} onValueChange={(value) => value && setPclass(value)}>
-                <SelectTrigger aria-label="객실 등급" className="h-10 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PCLASS_OPTIONS.map(({ value, label }) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button
-              type="submit"
-              disabled={predicting}
-              className="h-10 rounded-lg bg-emerald-300 text-emerald-950 hover:bg-emerald-200"
-            >
-              {predicting ? "예측 중..." : "생존 예측하기"}
-            </Button>
-            <div className="rounded-xl border border-border p-4 text-center" aria-live="polite">
-              {predictError ? (
-                <p className="text-sm text-destructive">{predictError}</p>
-              ) : prediction ? (
-                <>
-                  <p className="text-xs text-muted-foreground">예측 결과 ({prediction.model})</p>
-                  <p className={`text-2xl font-bold ${prediction.survived ? "text-emerald-400" : "text-rose-400"}`}>
-                    {prediction.survived ? "생존" : "사망"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">생존 확률 {percent(prediction.probability)}</p>
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">정보를 입력하고 예측 버튼을 누르세요.</p>
-              )}
-            </div>
-          </form>
-        </div>
-
         <section aria-label="피처 엔지니어링" className="mt-4 rounded-xl border border-border bg-background/40 p-4">
           <h2 className="font-semibold">피처 엔지니어링</h2>
           <p className="text-xs text-muted-foreground">
@@ -434,6 +336,127 @@ export function Titanic() {
               </Table>
             </div>
           )}
+        </section>
+
+        <section aria-label="모델 학습" className="mt-4 rounded-xl border border-border bg-background/40 p-4">
+          <h2 className="text-lg font-semibold">04 모델 학습</h2>
+          <h3 className="mt-4 font-semibold">알고리즘 성능 비교</h3>
+          <p className="text-xs text-muted-foreground">정확도 · 5-fold 교차검증</p>
+          <ul className="mt-4 flex flex-col gap-4">
+            {(summary?.algorithms ?? []).map(({ name, accuracy }) => (
+              <li key={name}>
+                <div className="flex justify-between text-xs">
+                  <span>{name}</span>
+                  <span>{Math.round(accuracy * 100)}%</span>
+                </div>
+                <div className="mt-1.5 h-2 rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-foreground" style={{ width: percent(accuracy) }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <Table className="mt-6">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-16">순위</TableHead>
+                <TableHead>알고리즘</TableHead>
+                <TableHead>정확도</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(summary?.algorithms ?? []).map(({ name, accuracy }, index) => (
+                <TableRow key={name}>
+                  <TableCell>{index + 1}</TableCell>
+                  <TableCell className="font-mono">{name}</TableCell>
+                  <TableCell className="font-mono">
+                    {accuracy.toFixed(4)} ({percent(accuracy)})
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+
+        <section aria-label="생존 예측" className="mt-4 rounded-xl border border-border bg-background/40 p-4">
+          <h2 className="text-lg font-semibold">05 생존 예측</h2>
+          <form
+            aria-label="나의 생존 가능성 예측"
+            onSubmit={predict}
+            className="mt-4 flex flex-col gap-3"
+          >
+            <div>
+              <h3 className="font-semibold">나의 생존 가능성 예측</h3>
+              <p className="text-xs text-muted-foreground">내가 타이타닉에 탑승했다면?</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs font-normal">성별</Label>
+              <Select items={SEX_OPTIONS} value={sex} onValueChange={(value) => value && setSex(value)}>
+                <SelectTrigger aria-label="성별" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEX_OPTIONS.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="age" className="text-xs font-normal">
+                나이
+              </Label>
+              <Input
+                id="age"
+                type="number"
+                min={0}
+                max={100}
+                required
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                className="h-10"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs font-normal">객실 등급</Label>
+              <Select items={PCLASS_OPTIONS} value={pclass} onValueChange={(value) => value && setPclass(value)}>
+                <SelectTrigger aria-label="객실 등급" className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PCLASS_OPTIONS.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              type="submit"
+              disabled={predicting}
+              className="h-10 rounded-lg bg-foreground text-background hover:bg-foreground/90"
+            >
+              {predicting ? "예측 중..." : "생존 예측하기"}
+            </Button>
+            <div className="rounded-xl border border-border p-4 text-center" aria-live="polite">
+              {predictError ? (
+                <p className="text-sm text-destructive">{predictError}</p>
+              ) : prediction ? (
+                <>
+                  <p className="text-xs text-muted-foreground">예측 결과 ({prediction.model})</p>
+                  <p className="text-2xl font-bold">
+                    {prediction.survived ? "생존" : "사망"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">생존 확률 {percent(prediction.probability)}</p>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">정보를 입력하고 예측 버튼을 누르세요.</p>
+              )}
+            </div>
+          </form>
         </section>
       </section>
     </main>

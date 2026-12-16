@@ -6,3 +6,6 @@ pandas
 scikit-learn
 seaborn
 python-multipart
+xgboost
+openpyxl
+xlrd

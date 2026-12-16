@@ -1,7 +1,9 @@
 from fastapi import APIRouter, HTTPException
 
-from titanic.model.titanic_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
-from titanic.service.titanic_service import TitanicService
+from ..model.processing_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
+from ..service.extract_service import ExtractService
+from ..service.predict_service import PredictService
+from ..service.titanic_service import TitanicService
 
 router = APIRouter()
 
@@ -12,7 +14,10 @@ def get_titanic():
 
 @router.get("/titanic/train", response_model=list[TrainPassenger])
 def get_titanic_train():
-    return TitanicService().get_train_passengers()
+    try:
+        return ExtractService().get_train_passengers()
+    except (FileNotFoundError, KeyError, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"학습 데이터를 읽을 수 없습니다: {error}")
 
 
 @router.get("/titanic/summary", response_model=TitanicSummary)
@@ -28,7 +33,7 @@ def get_titanic_features():
 @router.post("/titanic/preprocess", response_model=PreprocessResult)
 def preprocess_titanic(request: PreprocessRequest):
     try:
-        return TitanicService().preprocess([selection.model_dump() for selection in request.selections])
+        return TitanicService().preview_preprocessing([selection.model_dump() for selection in request.selections])
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
@@ -45,7 +50,10 @@ def get_titanic_summary():
 
 @router.get("/titanic/survivors", response_model=list[TrainPassenger])
 def get_titanic_survivors():
-    return TitanicService().get_survivors()
+    try:
+        return ExtractService().get_survivors()
+    except (FileNotFoundError, KeyError, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"학습 데이터를 읽을 수 없습니다: {error}")
 
 
 if __name__ == "__main__":
@@ -55,3 +63,8 @@ if __name__ == "__main__":
     app = FastAPI()
     app.include_router(router)
     uvicorn.run(app, port=8001)
+
+
+@router.post("/predict", response_model=Prediction)
+def predict(passenger: PassengerInput):
+    return PredictService().predict(passenger.sex, passenger.age, passenger.pclass)
