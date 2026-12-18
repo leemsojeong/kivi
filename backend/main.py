@@ -49,6 +49,11 @@ app.include_router(contact_router)
 
 
 
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
 class GoogleSessionRequest(BaseModel):
     access_token: str
 
