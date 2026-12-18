@@ -33,7 +33,12 @@ export default function LoginPage() {
   return (
     <div className="flex flex-1 items-center justify-center">
       <div className="w-full max-w-sm">
-        <LoginForm onLogin={handleLogin} />
+        <LoginForm
+          onLogin={handleLogin}
+          onGoogleLogin={() => {
+            window.location.assign(new URL("/auth/google/login", API_URL));
+          }}
+        />
       </div>
     </div>
   );

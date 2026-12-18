@@ -19,6 +19,7 @@ import {
   User,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ContactMailButton } from "@/components/contact-mail-dialog";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { useAppStore } from "@/lib/store";
 
@@ -375,8 +376,29 @@ const LAUNCHER_ITEMS = [
   },
 ];
 
-function Launcher({ onNavigate }: { onNavigate: (path: string) => void }) {
+const LOGOUT_ICON = (
+  <LauncherIcon>
+    <path d="M10 14v-4a6 6 0 0 1 11.5-2.4" fill="none" stroke="#94a3b8" strokeWidth={3} strokeLinecap="round" />
+    <rect x="6" y="13" width="20" height="16" rx="4" fill="#f97316" />
+    <rect x="6" y="13" width="20" height="6" rx="3" fill="#fb923c" />
+    <circle cx="16" cy="20.5" r="2.2" fill="#fff" />
+    <path d="M16 21.5v3.5" stroke="#fff" strokeWidth={2} strokeLinecap="round" />
+  </LauncherIcon>
+);
+
+function Launcher({
+  loggedIn,
+  onNavigate,
+  onLogout,
+}: {
+  loggedIn: boolean;
+  onNavigate: (path: string) => void;
+  onLogout: () => void;
+}) {
   const [open, setOpen] = useState(false);
+  const items = LAUNCHER_ITEMS.map((item) =>
+    loggedIn && item.path === "/login" ? { ...item, label: "로그아웃", icon: LOGOUT_ICON } : item
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -395,12 +417,16 @@ function Launcher({ onNavigate }: { onNavigate: (path: string) => void }) {
       </PopoverTrigger>
       <PopoverContent side="bottom" align="end" sideOffset={8} className="w-auto rounded-2xl p-3">
         <div className="grid grid-cols-3 gap-1">
-          {LAUNCHER_ITEMS.map(({ label, path, icon }) => (
+          {items.map(({ label, path, icon }) => (
             <button
               key={label}
               type="button"
               onClick={() => {
                 setOpen(false);
+                if (loggedIn && path === "/login") {
+                  onLogout();
+                  return;
+                }
                 onNavigate(path);
               }}
               className="flex w-24 flex-col items-center gap-2 rounded-xl px-3 py-3 text-xs hover:bg-muted"
@@ -442,6 +468,7 @@ function Footer() {
               {icon}
             </a>
           ))}
+          <ContactMailButton />
         </div>
         <p className="text-xs text-muted-foreground">© kivi</p>
       </div>
@@ -493,11 +520,13 @@ function Footer() {
 function Navigation({
   loggedIn,
   onNavigate,
+  onLogout,
   dark,
   onToggleTheme,
 }: {
   loggedIn: boolean;
   onNavigate: (path: string) => void;
+  onLogout: () => void;
   dark: boolean;
   onToggleTheme: () => void;
 }) {
@@ -528,7 +557,7 @@ function Navigation({
             <span>내비서</span>
           </Button>
         )}
-        <Launcher onNavigate={onNavigate} />
+        <Launcher loggedIn={loggedIn} onNavigate={onNavigate} onLogout={onLogout} />
         <Button
           type="button"
           variant="ghost"
@@ -547,12 +576,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const loggedIn = useAppStore((state) => state.loggedIn);
+  const setLoggedIn = useAppStore((state) => state.setLoggedIn);
   const dark = useAppStore((state) => state.dark);
   const toggleDark = useAppStore((state) => state.toggleDark);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
+
+  useEffect(() => {
+    void useAppStore.persist.rehydrate();
+  }, []);
 
   const fullHeightChat = pathname === "/chat" && loggedIn;
 
@@ -565,6 +599,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Navigation
           loggedIn={loggedIn}
           onNavigate={(path) => router.push(path)}
+          onLogout={() => {
+            setLoggedIn(false);
+            router.push("/");
+          }}
           dark={dark}
           onToggleTheme={toggleDark}
         />

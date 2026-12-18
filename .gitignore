@@ -20,3 +20,6 @@ venv/
 .vercel/
 
 vault/
+
+# 메일 관리 저장소 (개인 이메일 포함)
+backend/contact/data/

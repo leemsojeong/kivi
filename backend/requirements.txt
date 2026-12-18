@@ -10,3 +10,6 @@ xgboost
 openpyxl
 xlrd
 googlemaps
+folium
+resend
+

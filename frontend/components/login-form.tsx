@@ -22,9 +22,11 @@ import { Input } from "@/components/ui/input"
 export function LoginForm({
   className,
   onLogin,
+  onGoogleLogin,
   ...props
 }: ComponentProps<"div"> & {
   onLogin?: (email: string, password: string) => Promise<void> | void
+  onGoogleLogin?: () => void
 }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -96,7 +98,7 @@ export function LoginForm({
                 <Button disabled={submitting} type="submit">
                   {submitting ? "로그인 중..." : "Login"}
                 </Button>
-                <Button variant="outline" type="button">
+                <Button variant="outline" type="button" onClick={onGoogleLogin}>
                   Login with Google
                 </Button>
                 <FieldDescription className="text-center">

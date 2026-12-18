@@ -2,17 +2,21 @@ from datetime import datetime
 import os
 from pathlib import Path
 import re
-
+import resend
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
-from supabase import create_client
+from supabase import ClientOptions, create_client
 
 from launcher.feature.controller.feature_controller import router as feature_router
 from titanic.controller.titanic_controller import router as titanic_router
-from seoul.controller.cctv_controller import router as cctv_router
+from seoul.controller.seoul_controller import router as cctv_router
 from sample.controller.sample_controller import router as sample_router
+from contact.controller.contact_controller import router as contact_router
+from contact.model.contact_model import ContactAttachment, ContactSendResponse
+from contact.service.contact_service import ContactConfigError, ContactSendError, ContactService
 
 try:
     from supabase_auth.errors import AuthApiError
@@ -40,69 +44,19 @@ app.include_router(titanic_router)
 app.include_router(feature_router)
 app.include_router(cctv_router)
 app.include_router(sample_router)
-
-CAPITALS = {
-    "한국": "서울",
-    "대한민국": "서울",
-    "미국": "워싱턴 D.C.",
-    "일본": "도쿄",
-    "중국": "베이징",
-}
-
-PLANETS = {
-    "수성": "1번째",
-    "금성": "2번째",
-    "지구": "3번째",
-    "화성": "4번째",
-    "목성": "5번째",
-    "토성": "6번째",
-    "천왕성": "7번째",
-    "해왕성": "8번째",
-}
-
-CURRENCIES = {
-    "한국": "원",
-    "미국": "달러",
-    "일본": "엔",
-    "중국": "위안",
-    "영국": "파운드",
-}
-
-# 수도와 화폐 질문에 공통으로 쓰는 질문 끝맺음
-QUESTION_END = (
-    r"(?:\s*[는은가])?\s*"
-    r"(?:어딘가|어디(?:야|예요|인가|인가요|입니까|인지\s*알려\s*줘)?|"
-    r"뭔가|뭐(?:야|예요|죠|인가요)?|무엇(?:인가|인가요|입니까)?|알려\s*줘)?"
-    r"\s*[?!.]*"
-)
-
-CAPITAL_QUESTION = re.compile(
-    r"(대한민국|한국|미국|일본|중국)(?:\s*의)?\s*수도" + QUESTION_END
-)
-
-PLANET_QUESTION = re.compile(
-    r"(수성|금성|지구|화성|목성|토성|천왕성|해왕성)(?:\s*[는은])?\s*"
-    r"(?:몇\s*번째(?:\s*행성)?(?:\s*(?:야|예요|인가|인가요|입니까))?|"
-    r"어디(?:야|예요|인가요|입니까|인지\s*알려\s*줘)?|"
-    r"뭐(?:야|예요|죠)?|알려\s*줘)?\s*[?!.]*"
-)
-
-CURRENCY_QUESTION = re.compile(
-    r"(대한민국|한국|미국|일본|중국|영국)(?:\s*의)?\s*(?:화폐\s*단위|화폐|통화)"
-    + QUESTION_END
-)
+app.include_router(contact_router)
 
 
-class LoginRequest(BaseModel):
-    email: str
-    password: str
 
 
-class Question(BaseModel):
-    question: str
+class GoogleSessionRequest(BaseModel):
+    access_token: str
 
 
-def _create_supabase_client():
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/")
+
+
+def _create_supabase_client(flow_type: str = "pkce"):
     supabase_url = (os.getenv("SUPABASE_URL") or "").strip()
     supabase_key = (
         os.getenv("SUPABASE_KEY")
@@ -115,7 +69,7 @@ def _create_supabase_client():
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Supabase 환경변수(SUPABASE_URL, SUPABASE_KEY)가 설정되지 않았습니다.",
         )
-    return create_client(supabase_url, supabase_key)
+    return create_client(supabase_url, supabase_key, options=ClientOptions(flow_type=flow_type))
 
 
 @app.post("/login")
@@ -173,25 +127,96 @@ def login(data: LoginRequest):
     }
 
 
-@app.post("/chat")
-def chat(data: Question):
-    question = data.question.strip()
+@app.get("/auth/google/login")
+def google_login():
+    # Supabase가 구글 로그인 후 토큰을 프론트 /auth/callback 으로 넘기도록 implicit 흐름을 쓴다.
+    supabase = _create_supabase_client(flow_type="implicit")
+    try:
+        response = supabase.auth.sign_in_with_oauth(
+            {
+                "provider": "google",
+                "options": {"redirect_to": f"{FRONTEND_URL}/auth/callback"},
+            }
+        )
+    except Exception as e:
+        print(f"[구글 로그인 주소 생성 오류] {type(e).__name__}: {e}", flush=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="구글 로그인 주소를 만들지 못했습니다.",
+        )
+    return RedirectResponse(response.url)
 
-    match = CAPITAL_QUESTION.fullmatch(question)
-    if match:
-        country = match.group(1)
-        return {"answer": f"{CAPITALS[country]}입니다."}
 
-    match = PLANET_QUESTION.fullmatch(question)
-    if match:
-        planet = match.group(1)
-        return {"answer": f"태양에서 {PLANETS[planet]} 행성입니다."}
+@app.post("/auth/google/session")
+def google_session(data: GoogleSessionRequest):
+    access_token = data.access_token.strip()
+    if not access_token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="구글 로그인 토큰이 없습니다.",
+        )
 
-    match = CURRENCY_QUESTION.fullmatch(question)
-    if match:
-        country = match.group(1)
-        if country == "대한민국":
-            country = "한국"
-        return {"answer": f"{CURRENCIES[country]}입니다."}
+    supabase = _create_supabase_client()
+    try:
+        response = supabase.auth.get_user(access_token)
+    except AuthApiError as e:
+        print(
+            f"[Supabase AuthApiError] status={getattr(e, 'status', None)} message={e}",
+            flush=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="구글 로그인을 확인하지 못했습니다. 다시 로그인하세요.",
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[구글 로그인 서버 오류] {type(e).__name__}: {e}", flush=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="구글 로그인 확인 중 오류가 발생했습니다.",
+        )
 
-    return {"answer": "해당 정보가 없습니다."}
+    if not response or not response.user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="구글 로그인을 확인하지 못했습니다. 다시 로그인하세요.",
+        )
+
+    return {
+        "success": True,
+        "ok": True,
+        "user": {
+            "id": response.user.id,
+            "email": response.user.email,
+        },
+    }
+
+
+resend.api_key = os.getenv("RESEND_API_KEY")
+
+
+@app.post("/send-email", response_model=ContactSendResponse)
+async def send_email(
+    to_email: str = Form(...),
+    subject: str = Form(...),
+    content: str = Form(...),
+    files: list[UploadFile] = File(default=[]),
+):
+    # 관리자 [메일 쓰기] 화면에서 보낸 메일. 검증·발송·저장은 ContactService가 맡는다.
+    attachments = [
+        ContactAttachment(
+            filename=file.filename or "attachment",
+            content_type=file.content_type or "application/octet-stream",
+            data=await file.read(),
+        )
+        for file in files
+    ]
+    try:
+        return ContactService().compose_message(to_email, subject, content, attachments)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except ContactConfigError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+    except ContactSendError as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
