@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException
 
-from ..model.processing_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
-from ..service.extract_service import ExtractService
-from ..service.predict_service import PredictService
-from ..service.titanic_service import TitanicService
+from ......domain.entities.processing_model import FeatureInfo, PassengerInput, Prediction, PreprocessRequest, PreprocessResult, TitanicCounts, TitanicSummary, TrainPassenger
+from ......app.services.extract_service import ExtractService
+from ......app.services.predict_service import PredictService
+from ......app.services.titanic_service import TitanicService
 
 router = APIRouter()
 

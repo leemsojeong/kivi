@@ -1,5 +1,5 @@
-from titanic.service.titanic_service import TitanicService
-from titanic.strategy.decision_tree_strategy import DecisionTreeStrategy
+from backend.spokes.titanic.app.services.titanic_service import TitanicService
+from backend.spokes.titanic.domain.strategy.decision_tree_strategy import DecisionTreeStrategy
 
 
 class TestTitanic:

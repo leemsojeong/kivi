@@ -13,16 +13,16 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-from ..model.titanic_model import TitanicModel
+from ...domain.entities.titanic_model import TitanicModel
 from .extract_service import DATA_DIR, TRAIN_CSV, read_train, read_csv
 
-from ..strategy.learning_strategy import LearningStrategy
-from ..strategy.decision_tree_strategy import DecisionTreeStrategy
-from ..strategy.random_forest_strategy import RandomForestStrategy
-from ..strategy.logistic_regression_strategy import LogisticRegressionStrategy
-from ..strategy.naive_bayes_strategy import NaiveBayesStrategy
-from ..strategy.svm_strategy import SVMStrategy
-from ..strategy.xgboost_strategy import XGBoostStrategy
+from ...domain.strategy.learning_strategy import LearningStrategy
+from ...domain.strategy.decision_tree_strategy import DecisionTreeStrategy
+from ...domain.strategy.random_forest_strategy import RandomForestStrategy
+from ...domain.strategy.logistic_regression_strategy import LogisticRegressionStrategy
+from ...domain.strategy.naive_bayes_strategy import NaiveBayesStrategy
+from ...domain.strategy.svm_strategy import SVMStrategy
+from ...domain.strategy.xgboost_strategy import XGBoostStrategy
 
 logger = logging.getLogger(__name__)
 

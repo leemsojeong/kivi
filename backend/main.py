@@ -10,13 +10,13 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from supabase import ClientOptions, create_client
 
-from launcher.feature.controller.feature_controller import router as feature_router
-from titanic.controller.titanic_controller import router as titanic_router
-from seoul.controller.seoul_controller import router as cctv_router
-from sample.controller.sample_controller import router as sample_router
-from contact.controller.contact_controller import router as contact_router
-from contact.model.contact_model import ContactAttachment, ContactSendResponse
-from contact.service.contact_service import ContactConfigError, ContactSendError, ContactService
+from backend.spokes.launcher.feature.controller.feature_controller import router as feature_router
+from backend.spokes.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
+from backend.spokes.seoul.controller.seoul_controller import router as cctv_router
+from backend.spokes.sample.controller.sample_controller import router as sample_router
+from backend.spokes.contact.controller.contact_controller import router as contact_router
+from backend.spokes.contact.model.contact_model import ContactAttachment, ContactSendResponse
+from backend.spokes.contact.service.contact_service import ContactConfigError, ContactSendError, ContactService
 
 try:
     from supabase_auth.errors import AuthApiError

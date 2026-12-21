@@ -4,7 +4,7 @@ from pathlib import Path
 TITANIC_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TITANIC_DIR.parent))  # backend 폴더: titanic 패키지를 import하기 위해
 
-from titanic.service.titanic_service import TitanicService
+from backend.spokes.titanic.app.services.titanic_service import TitanicService
 
 OUTPUT_PATH = TITANIC_DIR / "submission.csv"
 

@@ -137,12 +137,14 @@ export function AgentRobot({
   gear,
   item,
   delay = 0,
+  showFloor = true,
 }: {
   id: string;
   palette: RobotPalette;
   gear: RobotGear;
   item: RobotItem;
   delay?: number;
+  showFloor?: boolean;
 }) {
   const pattern = `voxel-${id}`;
   const white: RobotPalette = { main: "#f1f5f9", light: "#ffffff", dark: "#cbd5e1" };
@@ -156,13 +158,17 @@ export function AgentRobot({
       </defs>
 
       {/* 살구색 타일 바닥 */}
-      <g>
-        <polygon points="62,128 112,141 62,154 12,141" fill="#fed7aa" />
-        <polygon points="62,128 112,141 62,154 12,141" fill="none" stroke="#fdba74" strokeWidth={1.5} />
-        <line x1={37} y1={134.5} x2={87} y2={147.5} stroke="#fdba74" />
-        <line x1={87} y1={134.5} x2={37} y2={147.5} stroke="#fdba74" />
-        <ellipse cx={64} cy={141} rx={24} ry={5} fill="rgba(15,23,42,0.25)" />
-      </g>
+      {showFloor ? (
+        <g>
+          <polygon points="62,128 112,141 62,154 12,141" fill="#fed7aa" />
+          <polygon points="62,128 112,141 62,154 12,141" fill="none" stroke="#fdba74" strokeWidth={1.5} />
+          <line x1={37} y1={134.5} x2={87} y2={147.5} stroke="#fdba74" />
+          <line x1={87} y1={134.5} x2={37} y2={147.5} stroke="#fdba74" />
+          <ellipse cx={64} cy={141} rx={24} ry={5} fill="rgba(15,23,42,0.25)" />
+        </g>
+      ) : (
+        <ellipse cx={60} cy={138} rx={22} ry={5} fill="rgba(2,6,23,0.45)" />
+      )}
 
       <g>
         <animateTransform
