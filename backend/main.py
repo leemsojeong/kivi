@@ -10,13 +10,13 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from supabase import ClientOptions, create_client
 
-from backend.spokes.launcher.feature.controller.feature_controller import router as feature_router
-from backend.spokes.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
-from backend.spokes.seoul.controller.seoul_controller import router as cctv_router
-from backend.spokes.sample.controller.sample_controller import router as sample_router
-from backend.spokes.contact.controller.contact_controller import router as contact_router
-from backend.spokes.contact.model.contact_model import ContactAttachment, ContactSendResponse
-from backend.spokes.contact.service.contact_service import ContactConfigError, ContactSendError, ContactService
+from spokes.launcher.feature.adapter.inbound.api.v1.router.feature_router import router as feature_router
+# from spokes.workspace.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
+from spokes.workspace.seoul.adapter.inbound.api.v1.router.seoul_router import router as cctv_router
+from spokes.sample.controller.sample_controller import router as sample_router
+from spokes.admin.mail.adapter.inbound.api.v1.router.contact_router import router as contact_router
+from spokes.admin.mail.domain.entities.contact_model import ContactAttachment, ContactSendResponse
+from spokes.admin.mail.use_cases.interactors.contact_interactor import ContactConfigError, ContactSendError, ContactInteractor
 
 try:
     from supabase_auth.errors import AuthApiError
@@ -40,7 +40,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
-app.include_router(titanic_router)
+# app.include_router(titanic_router)
 app.include_router(feature_router)
 app.include_router(cctv_router)
 app.include_router(sample_router)
@@ -218,7 +218,7 @@ async def send_email(
         for file in files
     ]
     try:
-        return ContactService().compose_message(to_email, subject, content, attachments)
+        return ContactInteractor().compose_message(to_email, subject, content, attachments)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except ContactConfigError as e:
