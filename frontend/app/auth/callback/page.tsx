@@ -3,13 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { API_URL } from "@/lib/api";
+import { API_URL, OFFICE_PATH, type LoginResult } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
-
-type GoogleSessionResult = {
-  success: boolean;
-  user: { id: string; email: string | null };
-};
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   signup_disabled: "가입된 회원만 로그인할 수 있습니다. 관리자에게 회원 등록을 요청하세요.",
@@ -27,7 +22,7 @@ function getAuthErrorMessage(params: URLSearchParams[]): string | null {
   return null;
 }
 
-async function confirmGoogleLogin(): Promise<void> {
+async function confirmGoogleLogin(): Promise<LoginResult> {
   // Supabase는 로그인 결과를 주소의 # 뒤에, 거절 이유는 ? 뒤나 # 뒤에 붙여서 돌려보낸다.
   const hashParams = new URLSearchParams(window.location.hash.slice(1));
   const queryParams = new URLSearchParams(window.location.search);
@@ -51,16 +46,17 @@ async function confirmGoogleLogin(): Promise<void> {
   }
 
   const result = (await response.json().catch(() => null)) as
-    | (GoogleSessionResult & { detail?: string })
+    | (LoginResult & { detail?: string })
     | null;
   if (!response.ok || !result?.success) {
     throw new Error(result?.detail ?? "구글 로그인에 실패했습니다.");
   }
+  return result;
 }
 
 export default function AuthCallbackPage() {
   const router = useRouter();
-  const setLoggedIn = useAppStore((state) => state.setLoggedIn);
+  const setSession = useAppStore((state) => state.setSession);
   const [error, setError] = useState("");
   const started = useRef(false);
 
@@ -69,14 +65,14 @@ export default function AuthCallbackPage() {
     if (started.current) return;
     started.current = true;
     confirmGoogleLogin()
-      .then(() => {
-        setLoggedIn(true);
-        router.replace("/admin");
+      .then((result) => {
+        setSession(result.role, result.access_token);
+        router.replace(OFFICE_PATH);
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : "구글 로그인에 실패했습니다.");
       });
-  }, [router, setLoggedIn]);
+  }, [router, setSession]);
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-3">

@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
-import { API_URL } from "@/lib/api";
+import { API_URL, OFFICE_PATH, type LoginResult } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 export default function LoginPage() {
   const router = useRouter();
-  const setLoggedIn = useAppStore((state) => state.setLoggedIn);
+  const setSession = useAppStore((state) => state.setSession);
 
   async function handleLogin(email: string, password: string) {
     let response: Response;
@@ -21,13 +21,14 @@ export default function LoginPage() {
       throw new Error("백엔드에 연결할 수 없습니다.");
     }
 
-    const result = await response.json().catch(() => null);
+    const result = (await response.json().catch(() => null)) as (LoginResult & { detail?: string }) | null;
     if (!response.ok || !result?.success) {
       throw new Error(result?.detail ?? "로그인에 실패했습니다.");
     }
 
-    setLoggedIn(true);
-    router.push("/chat");
+    setSession(result.role, result.access_token);
+    // Agent Office 전용 사용자는 Agent Office 화면으로만 보낸다.
+    router.push(result.role === "office" ? OFFICE_PATH : "/chat");
   }
 
   return (

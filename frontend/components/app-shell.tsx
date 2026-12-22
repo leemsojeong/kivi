@@ -20,7 +20,9 @@ import {
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ContactMailButton } from "@/components/contact-mail-dialog";
+import { OfficeUserPopover } from "@/components/office-user-popover";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { OFFICE_PATH } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 const REMOTE_TOP_ICONS = [
@@ -250,7 +252,7 @@ function DevToolsPopover() {
   );
 }
 
-function Remote({ onHome }: { onHome: () => void }) {
+function Remote({ onHome, showUserButton }: { onHome: () => void; showUserButton: boolean }) {
   return (
     <aside
       aria-label="리모컨"
@@ -278,6 +280,7 @@ function Remote({ onHome }: { onHome: () => void }) {
           </Button>
           )
         )}
+        {showUserButton && <OfficeUserPopover />}
       </div>
 
       <div className="flex flex-col items-center gap-1.5 [@media(max-height:760px)]:gap-1">
@@ -519,12 +522,14 @@ function Footer() {
 
 function Navigation({
   loggedIn,
+  officeOnly,
   onNavigate,
   onLogout,
   dark,
   onToggleTheme,
 }: {
   loggedIn: boolean;
+  officeOnly: boolean;
   onNavigate: (path: string) => void;
   onLogout: () => void;
   dark: boolean;
@@ -546,7 +551,7 @@ function Navigation({
       </div>
 
       <div className="flex items-center gap-1">
-        {loggedIn && (
+        {loggedIn && !officeOnly && (
           <Button
             type="button"
             variant="ghost"
@@ -577,6 +582,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const loggedIn = useAppStore((state) => state.loggedIn);
   const setLoggedIn = useAppStore((state) => state.setLoggedIn);
+  const role = useAppStore((state) => state.role);
   const dark = useAppStore((state) => state.dark);
   const toggleDark = useAppStore((state) => state.toggleDark);
 
@@ -588,16 +594,27 @@ export function AppShell({ children }: { children: ReactNode }) {
     void useAppStore.persist.rehydrate();
   }, []);
 
+  // Agent Office 전용 사용자는 Agent Office 화면 말고는 들어갈 수 없다.
+  const officeOnly = loggedIn && role === "office";
+  const blocked = officeOnly && pathname !== OFFICE_PATH;
+
+  useEffect(() => {
+    if (blocked) router.replace(OFFICE_PATH);
+  }, [blocked, router]);
+
+  // 사용자 등록 버튼은 관리자 화면에서 관리자(일반 회원)에게만 보인다.
+  const showUserButton = loggedIn && !officeOnly && pathname.startsWith(OFFICE_PATH);
   const fullHeightChat = pathname === "/chat" && loggedIn;
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <Remote onHome={() => router.push("/")} />
+      <Remote onHome={() => router.push(officeOnly ? OFFICE_PATH : "/")} showUserButton={showUserButton} />
       <div
         className={`mx-auto flex w-full max-w-6xl flex-col py-6 pr-6 pl-24 md:py-8 md:pr-10 xl:px-10 ${fullHeightChat ? "h-svh" : "min-h-svh"}`}
       >
         <Navigation
           loggedIn={loggedIn}
+          officeOnly={officeOnly}
           onNavigate={(path) => router.push(path)}
           onLogout={() => {
             setLoggedIn(false);
@@ -606,7 +623,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           dark={dark}
           onToggleTheme={toggleDark}
         />
-        {children}
+        {blocked ? null : children}
         {!fullHeightChat && <Footer />}
       </div>
     </div>

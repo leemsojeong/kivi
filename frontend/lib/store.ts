@@ -1,11 +1,17 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+// office: Agent Office 화면만 쓸 수 있는 사용자, member: 일반 회원(관리자)
+export type UserRole = "office" | "member";
+
 type AppState = {
   hydrated: boolean;
   loggedIn: boolean;
+  role: UserRole | null;
+  accessToken: string | null;
   dark: boolean;
   setLoggedIn: (loggedIn: boolean) => void;
+  setSession: (role: UserRole, accessToken: string) => void;
   toggleDark: () => void;
 };
 
@@ -14,14 +20,18 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       hydrated: false,
       loggedIn: false,
+      role: null,
+      accessToken: null,
       dark: true,
-      setLoggedIn: (loggedIn) => set({ loggedIn }),
+      // 로그아웃하면 역할과 토큰도 함께 지운다.
+      setLoggedIn: (loggedIn) => set(loggedIn ? { loggedIn } : { loggedIn, role: null, accessToken: null }),
+      setSession: (role, accessToken) => set({ loggedIn: true, role, accessToken }),
       toggleDark: () => set((state) => ({ dark: !state.dark })),
     }),
     {
       name: "kivi-app",
-      // 새로고침해도 유지할 값은 로그인 여부만이다.
-      partialize: (state) => ({ loggedIn: state.loggedIn }),
+      // 새로고침해도 유지할 값은 로그인 여부, 역할, 토큰이다.
+      partialize: (state) => ({ loggedIn: state.loggedIn, role: state.role, accessToken: state.accessToken }),
       // 서버 렌더링 화면과 어긋나지 않도록 브라우저에서 화면을 그린 뒤 불러온다.
       skipHydration: true,
       // 저장된 로그인 여부를 다 불러왔는지 표시한다.

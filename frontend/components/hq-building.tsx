@@ -564,54 +564,109 @@ function interiorFor(id: string, palette: RobotPalette): Piece[] {
   return [piece("stairs", [0.2, 0, 2.2, 2.4], <StairCore />)];
 }
 
-// ─── 에이전트 순찰 경로 (x, y, 멈추는 초) ────────────────────
-type Waypoint = [number, number, number];
+// ─── 층별 구역 ─────────────────────────────────────────────
+// 각 층을 x축으로 나눈 구역. 칸막이는 앞쪽 통로에만 낮게 세워 뒤쪽 가구를 가리지 않는다.
+type Zone = { name: string; x0: number; x1: number; labelX?: number };
+type Divider = { x: number; y0: number; y1: number };
+type FloorZones = { zones: Zone[]; dividers: Divider[] };
 
-const PATROLS: Record<string, Waypoint[]> = {
-  plan: [[4.4, 6.3, 1.2], [10, 6.3, 0], [10, 4.6, 2], [10, 6.3, 0]],
-  data: [[1.6, 6.3, 1], [9.6, 6.3, 0], [9.6, 4.5, 2.2], [9.6, 6.3, 0]],
-  analysis: [[1.4, 6.3, 1], [9.8, 6.3, 0], [9.8, 3.1, 2], [9.8, 6.3, 0]],
-  mail: [[2.2, 6.3, 1], [10.2, 6.3, 0], [10.2, 1.1, 2.4], [10.2, 6.3, 0]],
+const FLOOR_ZONES: Record<string, FloorZones> = {
+  plan: {
+    zones: [
+      { name: "라운지", x0: 0, x1: 4.2, labelX: 0.75 },
+      { name: "안내 데스크", x0: 4.2, x1: 9.8 },
+      { name: "출입구", x0: 9.8, x1: 12 },
+    ],
+    dividers: [
+      { x: 4.2, y0: 4.4, y1: 6.9 },
+      { x: 9.8, y0: 4.6, y1: 6.9 },
+    ],
+  },
+  data: {
+    zones: [
+      { name: "작업석", x0: 0, x1: 5.7 },
+      { name: "서버실", x0: 5.7, x1: 12 },
+    ],
+    dividers: [{ x: 5.7, y0: 4.6, y1: 6.9 }],
+  },
+  analysis: {
+    zones: [
+      { name: "브리핑", x0: 0, x1: 2.5 },
+      { name: "분석 데스크", x0: 2.5, x1: 9.8 },
+      { name: "휴게 라운지", x0: 9.8, x1: 12 },
+    ],
+    dividers: [
+      { x: 2.5, y0: 5.4, y1: 6.9 },
+      { x: 9.8, y0: 4, y1: 6.9 },
+    ],
+  },
+  mail: {
+    zones: [
+      { name: "자료실", x0: 0, x1: 3.4 },
+      { name: "회의실", x0: 3.4, x1: 9.6 },
+      { name: "우편함", x0: 9.6, x1: 12 },
+    ],
+    dividers: [
+      { x: 3.4, y0: 4.8, y1: 6.9 },
+      { x: 9.6, y0: 4.8, y1: 6.9 },
+    ],
+  },
 };
 
-const DEFAULT_PATROL: Waypoint[] = [[3, 6.3, 1], [9, 6.3, 1]];
-
-function buildPatrol(points: Waypoint[], speed: number) {
-  type Frame = { t: number; sx: number; sy: number; waiting: boolean };
-  const frames: Frame[] = [];
-  let t = 0;
-  points.forEach(([x, y, wait], i) => {
-    const [sx, sy] = px(x, y);
-    frames.push({ t, sx, sy, waiting: wait > 0 });
-    if (wait > 0) {
-      t += wait;
-      frames.push({ t, sx, sy, waiting: false });
-    }
-    const [nx, ny] = points[(i + 1) % points.length];
-    t += Math.hypot(nx - x, ny - y) / speed;
-  });
-  const [fx, fy] = px(points[0][0], points[0][1]);
-  frames.push({ t, sx: fx, sy: fy, waiting: false });
-
-  const total = t;
-  let facing = 1;
-  const facings = frames.map((frame, j) => {
-    const nextFrame = frames[j + 1];
-    if (nextFrame && !frame.waiting && nextFrame.sx !== frame.sx) {
-      facing = nextFrame.sx < frame.sx ? -1 : 1;
-    }
-    return facing;
-  });
-
-  return {
-    dur: `${total.toFixed(2)}s`,
-    keyTimes: frames.map((f, j) => (j === frames.length - 1 ? "1" : (f.t / total).toFixed(4))).join(";"),
-    moves: frames.map((f) => `${f.sx} ${f.sy}`).join(";"),
-    flips: facings.map((f) => `${f} 1`).join(";"),
-    bubbles: frames.map((f) => (f.waiting ? "1" : "0")).join(";"),
-    start: frames[0],
-  };
+function dividerPieces(id: string, palette: RobotPalette): Piece[] {
+  return (FLOOR_ZONES[id]?.dividers ?? []).map((d) =>
+    piece(
+      `divider-${d.x}`,
+      [d.x - 0.08, d.y0, d.x + 0.08, d.y1],
+      <Box x0={d.x - 0.08} y0={d.y0} x1={d.x + 0.08} y1={d.y1} h={12} shade={tint(palette)} />,
+    ),
+  );
 }
+
+// 구역 바닥 색과 바닥 앞쪽에 칠한 구역 이름. 가구보다 먼저 그린다.
+function ZoneMarks({ id, palette }: { id: string; palette: RobotPalette }) {
+  const zones = FLOOR_ZONES[id]?.zones ?? [];
+  return (
+    <g>
+      {zones.map((zone, i) => (
+        <polygon
+          key={`floor-${zone.name}`}
+          points={poly([zone.x0 + 0.1, 0.1, 0], [zone.x1 - 0.1, 0.1, 0], [zone.x1 - 0.1, ROOM_Y - 0.1, 0], [zone.x0 + 0.1, ROOM_Y - 0.1, 0])}
+          fill={palette.main}
+          opacity={i % 2 === 0 ? 0.07 : 0.14}
+        />
+      ))}
+      {zones.map((zone) => {
+        const [tx, ty] = px(zone.labelX ?? (zone.x0 + zone.x1) / 2, 6.6);
+        return (
+          <text
+            key={`label-${zone.name}`}
+            transform={`matrix(0.894 0.447 -0.894 0.447 ${tx} ${ty})`}
+            textAnchor="middle"
+            fontSize={7}
+            fontWeight={700}
+            letterSpacing={1}
+            fill={palette.light}
+            opacity={0.6}
+          >
+            {zone.name}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
+// ─── 층별 에이전트 자리 (x, y) ─────────────────────────────
+// 첫 번째 자리가 그 층의 담당 에이전트다. 나머지는 같은 팀 동료.
+const SPOTS: Record<string, [number, number][]> = {
+  plan: [[6.8, 4], [3, 3.6], [10.9, 3]],
+  data: [[3.6, 5.6], [8.2, 4.6]],
+  analysis: [[6.2, 5.8], [1.3, 4.4], [10.9, 4.4]],
+  mail: [[6.5, 5.6], [1.8, 4.8], [10.6, 2.6]],
+};
+
+const DEFAULT_SPOTS: [number, number][] = [[6, 5], [3, 5]];
 
 // 로봇 SVG(124x156)의 발 위치 (60,136)이 바닥 좌표에 오도록 맞춘다.
 const ROBOT_W = 34;
@@ -619,68 +674,39 @@ const ROBOT_H = (ROBOT_W * 156) / 124;
 const FOOT_X = (60 * ROBOT_W) / 124;
 const FOOT_Y = (136 * ROBOT_H) / 156;
 
-function WalkingAgent({ floor }: { floor: HqFloor }) {
-  const patrol = buildPatrol(PATROLS[floor.id] ?? DEFAULT_PATROL, 1.6);
+function StandingAgent({ floor, index, x, y }: { floor: HqFloor; index: number; x: number; y: number }) {
+  const [sx, sy] = px(x, y);
   return (
-    <g transform={`translate(${patrol.start.sx} ${patrol.start.sy})`}>
-      <animateTransform
-        attributeName="transform"
-        type="translate"
-        values={patrol.moves}
-        keyTimes={patrol.keyTimes}
-        dur={patrol.dur}
-        repeatCount="indefinite"
+    <svg x={sx - FOOT_X} y={sy - FOOT_Y} width={ROBOT_W} height={ROBOT_H} overflow="visible">
+      <AgentRobot
+        id={`hq-${floor.id}-${index}`}
+        palette={floor.palette}
+        gear={floor.gear}
+        item={floor.item}
+        delay={floor.level * 0.4 + index * 0.3}
+        showFloor={false}
       />
-      <g>
-        <animateTransform
-          attributeName="transform"
-          type="scale"
-          calcMode="discrete"
-          values={patrol.flips}
-          keyTimes={patrol.keyTimes}
-          dur={patrol.dur}
-          repeatCount="indefinite"
-        />
-        <g>
-          {/* 오락실 캐릭터처럼 통통 튀며 걷기 */}
-          <animateTransform
-            attributeName="transform"
-            type="translate"
-            values="0 0;0 -2.5;0 0"
-            dur="0.42s"
-            repeatCount="indefinite"
-          />
-          <svg x={-FOOT_X} y={-FOOT_Y} width={ROBOT_W} height={ROBOT_H} overflow="visible">
-            <AgentRobot
-              id={`hq-${floor.id}`}
-              palette={floor.palette}
-              gear={floor.gear}
-              item={floor.item}
-              delay={floor.level * 0.4}
-              showFloor={false}
-            />
-          </svg>
-        </g>
-      </g>
-      <g transform="translate(0 -46)" opacity={0}>
-        <animate
-          attributeName="opacity"
-          calcMode="discrete"
-          values={patrol.bubbles}
-          keyTimes={patrol.keyTimes}
-          dur={patrol.dur}
-          repeatCount="indefinite"
-        />
-        <rect x={-10} y={-6} width={20} height={11} rx={3} fill={floor.palette.light} />
-        <polygon points="-2,5 2,5 0,8" fill={floor.palette.light} />
-        {[-5, 0, 5].map((dx, i) => (
-          <circle key={dx} cx={dx} cy={-0.5} r={1.4} fill="#0f172a">
-            <animate attributeName="opacity" values="1;0.2;1" dur="0.9s" begin={`${i * 0.2}s`} repeatCount="indefinite" />
-          </circle>
-        ))}
-      </g>
-    </g>
+    </svg>
   );
+}
+
+function agentPieces(floor: HqFloor): Piece[] {
+  return (SPOTS[floor.id] ?? DEFAULT_SPOTS).map(([x, y], index) => {
+    const body = <StandingAgent floor={floor} index={index} x={x} y={y} />;
+    const linked = index === 0 && floor.href;
+    return piece(
+      `agent-${index}`,
+      [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
+      linked ? (
+        <Link href={floor.href ?? ""} aria-label={`${floor.name} - 관리 페이지로 이동`} className="cursor-pointer">
+          <title>{`${floor.name} 관리 페이지로 이동`}</title>
+          {body}
+        </Link>
+      ) : (
+        body
+      ),
+    );
+  });
 }
 
 // ─── 층 껍데기(벽, 바닥, 앞 유리) ──────────────────────────
@@ -819,7 +845,7 @@ export function HqBuilding({ floors }: { floors: HqFloor[] }) {
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       className="h-auto w-full"
       role="img"
-      aria-label="KIVI 본사 건물. 1층 로비부터 4층 회의실까지 에이전트가 층마다 돌아다니고, 옥상은 테라스입니다."
+      aria-label="KIVI 본사 건물. 1층 로비부터 4층 회의실까지 층마다 구역이 나뉘어 있고 에이전트 2~3명이 일하며, 옥상은 테라스입니다."
     >
       <g stroke="rgba(255,255,255,0.12)" strokeDasharray="3 6">
         <line x1={leftX} y1={0} x2={leftX} y2={VIEW_H} />
@@ -829,17 +855,14 @@ export function HqBuilding({ floors }: { floors: HqFloor[] }) {
 
       {ordered.map((floor) => (
         <FloorShell key={floor.id} offset={floorOffset(floor.level)} palette={floor.palette} label={`${floor.level}F`}>
-          {paintOrder(interiorFor(floor.id, floor.palette)).map((p) => (
+          <ZoneMarks id={floor.id} palette={floor.palette} />
+          {paintOrder([
+            ...interiorFor(floor.id, floor.palette),
+            ...dividerPieces(floor.id, floor.palette),
+            ...agentPieces(floor),
+          ]).map((p) => (
             <g key={p.key}>{p.node}</g>
           ))}
-          {floor.href ? (
-            <Link href={floor.href} aria-label={`${floor.name} - 관리 페이지로 이동`} className="cursor-pointer">
-              <title>{`${floor.name} 관리 페이지로 이동`}</title>
-              <WalkingAgent floor={floor} />
-            </Link>
-          ) : (
-            <WalkingAgent floor={floor} />
-          )}
         </FloorShell>
       ))}
 

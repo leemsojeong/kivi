@@ -1,7 +1,9 @@
 "use client";
 
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
+  BookUser,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -414,6 +416,13 @@ export function MailManager() {
               </button>
             ))}
           </div>
+          <Link
+            href="/admin/mail/address-book"
+            className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-sm font-medium text-slate-300 transition hover:border-white/40 hover:text-white"
+          >
+            <BookUser className="size-4" />
+            주소록
+          </Link>
         </div>
       </section>
 
