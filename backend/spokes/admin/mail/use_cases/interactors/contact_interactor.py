@@ -166,11 +166,15 @@ class ContactInteractor:
             attachment_names=[attachment.filename for attachment in attachments],
             created_at=datetime.now().isoformat(timespec="seconds"),
         )
-        with MAIL_STORE_LOCK:
-            mails = self._read_store()
-            mails.append(item.model_dump())
-            MAIL_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            MAIL_STORE_PATH.write_text(json.dumps(mails, ensure_ascii=False, indent=2), encoding="utf-8")
+        # 메일은 이미 나갔으므로 기록에 실패해도 발송 실패로 처리하지 않는다. 버셀처럼 파일을 쓸 수 없는 서버도 있다.
+        try:
+            with MAIL_STORE_LOCK:
+                mails = self._read_store()
+                mails.append(item.model_dump())
+                MAIL_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+                MAIL_STORE_PATH.write_text(json.dumps(mails, ensure_ascii=False, indent=2), encoding="utf-8")
+        except (OSError, ValueError) as e:
+            print(f"[메일 기록 오류] {type(e).__name__}: {e}", flush=True)
 
     def send_message(self, model: ContactModel) -> ContactSendResponse:
         recipient = self._require_env("CONTACT_EMAIL")
@@ -226,18 +230,15 @@ class ContactInteractor:
             ),
             attachments=[],
         )
-        # 비밀번호는 보낸 메일 기록에 남기지 않는다. 메일은 이미 나갔으므로 기록 실패로 초대를 취소하지 않는다.
-        try:
-            self._save_mail(
-                "sent",
-                sender_email,
-                to_email,
-                subject,
-                f"{content}\n\n(로그인 정보는 보안을 위해 기록하지 않았습니다.)",
-                [],
-            )
-        except (OSError, ValueError) as e:
-            print(f"[초대 메일 기록 오류] {type(e).__name__}: {e}", flush=True)
+        # 비밀번호는 보낸 메일 기록에 남기지 않는다.
+        self._save_mail(
+            "sent",
+            sender_email,
+            to_email,
+            subject,
+            f"{content}\n\n(로그인 정보는 보안을 위해 기록하지 않았습니다.)",
+            [],
+        )
 
     def list_mails(self, page: int, page_size: int) -> MailListResponse:
         with MAIL_STORE_LOCK:
