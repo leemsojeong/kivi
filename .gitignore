@@ -23,6 +23,7 @@ vault/
 
 # 메일 관리 저장소 (개인 이메일 포함)
 backend/contact/data/
+backend/spokes/admin/mail/data/
 
 # 주소록 CSV (개인 이메일 포함)
 backend/shared/auth/adress/users.csv

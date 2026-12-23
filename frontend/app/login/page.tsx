@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
-import { API_URL, OFFICE_PATH, type LoginResult } from "@/lib/api";
+import { API_URL, OFFICE_PATH, SETUP_PATH, type LoginResult } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 export default function LoginPage() {
@@ -26,7 +26,12 @@ export default function LoginPage() {
       throw new Error(result?.detail ?? "로그인에 실패했습니다.");
     }
 
-    setSession(result.role, result.access_token);
+    setSession(result.role, result.access_token, result.setup_required);
+    // 초대받은 팀원은 캐릭터, 닉네임, 역할부터 정한다.
+    if (result.setup_required) {
+      router.push(SETUP_PATH);
+      return;
+    }
     // Agent Office 전용 사용자는 Agent Office 화면으로만 보낸다.
     router.push(result.role === "office" ? OFFICE_PATH : "/chat");
   }

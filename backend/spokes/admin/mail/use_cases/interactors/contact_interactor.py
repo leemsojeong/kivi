@@ -61,6 +61,15 @@ class ContactInteractor:
         return email
 
     @staticmethod
+    def _validate_subject(subject: str) -> str:
+        subject = subject.strip()
+        if not subject:
+            raise ValueError("제목을 입력하세요.")
+        if len(subject) > MAX_SUBJECT_LENGTH:
+            raise ValueError(f"제목은 {MAX_SUBJECT_LENGTH}자까지 입력할 수 있습니다.")
+        return subject
+
+    @staticmethod
     def _validate_content(content: str) -> str:
         content = content.strip()
         if not content:
@@ -184,11 +193,7 @@ class ContactInteractor:
         attachments: list[ContactAttachment],
     ) -> ContactSendResponse:
         to_email = self._validate_email(to_email, "받는 사람 이메일")
-        subject = subject.strip()
-        if not subject:
-            raise ValueError("제목을 입력하세요.")
-        if len(subject) > MAX_SUBJECT_LENGTH:
-            raise ValueError(f"제목은 {MAX_SUBJECT_LENGTH}자까지 입력할 수 있습니다.")
+        subject = self._validate_subject(subject)
         content = self._validate_content(content)
         self._validate_attachments(attachments)
 
@@ -202,6 +207,37 @@ class ContactInteractor:
         )
         self._save_mail("sent", sender_email, to_email, subject, content, attachments)
         return ContactSendResponse(sent=True, attachment_count=len(attachments))
+
+    def send_invite(self, to_email: str, subject: str, content: str, login_url: str, password: str) -> None:
+        to_email = self._validate_email(to_email, "받는 사람 이메일")
+        subject = self._validate_subject(subject)
+        content = self._validate_content(content)
+        sender_email = self._require_env("CONTACT_EMAIL")
+        self._post_resend(
+            to_email=to_email,
+            reply_to=sender_email,
+            subject=subject,
+            text=(
+                f"{content}\n\n"
+                f"로그인 주소: {login_url}\n"
+                f"이메일: {to_email}\n"
+                f"초기 비밀번호: {password}\n\n"
+                "처음 로그인하면 캐릭터, 닉네임, 역할을 정하는 화면이 나옵니다."
+            ),
+            attachments=[],
+        )
+        # 비밀번호는 보낸 메일 기록에 남기지 않는다. 메일은 이미 나갔으므로 기록 실패로 초대를 취소하지 않는다.
+        try:
+            self._save_mail(
+                "sent",
+                sender_email,
+                to_email,
+                subject,
+                f"{content}\n\n(로그인 정보는 보안을 위해 기록하지 않았습니다.)",
+                [],
+            )
+        except (OSError, ValueError) as e:
+            print(f"[초대 메일 기록 오류] {type(e).__name__}: {e}", flush=True)
 
     def list_mails(self, page: int, page_size: int) -> MailListResponse:
         with MAIL_STORE_LOCK:

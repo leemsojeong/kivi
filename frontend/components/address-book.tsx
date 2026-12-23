@@ -82,7 +82,6 @@ export function AddressBook() {
                 <TableHead>팀</TableHead>
                 <TableHead>역할</TableHead>
                 <TableHead>등록일</TableHead>
-                <TableHead>최근 로그인</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -94,7 +93,6 @@ export function AddressBook() {
                   <TableCell>{member.team}</TableCell>
                   <TableCell>{member.role}</TableCell>
                   <TableCell>{formatDate(member.created_at)}</TableCell>
-                  <TableCell>{formatDate(member.last_login_at)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

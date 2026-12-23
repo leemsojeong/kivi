@@ -9,6 +9,8 @@ from ......domain.entities.contact_model import (
 from ......use_cases.interactors.contact_interactor import ContactConfigError, ContactSendError, ContactInteractor
 
 router = APIRouter(prefix="/contact")
+# 관리자만 쓰는 메일 목록. 관리자 확인은 main.py에서 라우터를 등록할 때 붙인다.
+admin_router = APIRouter(prefix="/contact")
 
 
 @router.get("/recipient", response_model=ContactRecipient)
@@ -45,7 +47,7 @@ async def send_contact_message(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
 
 
-@router.get("/mails", response_model=MailListResponse)
+@admin_router.get("/mails", response_model=MailListResponse)
 def list_mails(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),

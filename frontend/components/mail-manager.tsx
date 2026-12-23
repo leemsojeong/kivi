@@ -18,12 +18,15 @@ import {
 import { AgentRobot } from "@/components/agent-robot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { API_URL } from "@/lib/api";
+import { API_URL, type InviteResult } from "@/lib/api";
+import { useAppStore } from "@/lib/store";
 
 const PAGE_SIZE = 20;
 const PAGE_BLOCK = 10;
 const MAX_ATTACHMENTS = 3;
 const ATTACH_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,.pdf,.txt,.doc,.docx,.hwp";
+const INVITE_SUBJECT = "[kivi] 팀 프로젝트실 초대";
+const INVITE_CONTENT = "안녕하세요.\n\nkivi 팀 프로젝트실에 초대합니다.\n아래 주소에서 이메일과 초기 비밀번호로 로그인하면 팀 프로젝트실이 열립니다.";
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 type MailView = "list" | "compose";
@@ -142,14 +145,20 @@ function Pagination({
 }
 
 function MailList() {
+  const hydrated = useAppStore((state) => state.hydrated);
+  const accessToken = useAppStore((state) => state.accessToken);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<MailListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
+    // 저장된 로그인 토큰을 다 불러온 뒤에 요청한다.
+    if (!hydrated) return;
     let cancelled = false;
-    fetch(`${API_URL}/contact/mails?page=${page}&page_size=${PAGE_SIZE}`)
+    fetch(`${API_URL}/contact/mails?page=${page}&page_size=${PAGE_SIZE}`, {
+      headers: { Authorization: `Bearer ${accessToken ?? ""}` },
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error(await readError(response, "메일 목록을 불러오지 못했습니다."));
         return (await response.json()) as MailListResponse;
@@ -166,7 +175,7 @@ function MailList() {
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [hydrated, accessToken, page]);
 
   function changePage(next: number) {
     setOpenId(null);
@@ -254,16 +263,46 @@ function MailList() {
 }
 
 function MailCompose({ onSent }: { onSent: () => void }) {
+  const accessToken = useAppStore((state) => state.accessToken);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [toEmail, setToEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [content, setContent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [invite, setInvite] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canSend =
     EMAIL_PATTERN.test(toEmail.trim()) && subject.trim().length > 0 && content.trim().length > 0 && !sending;
+
+  function toggleInvite(checked: boolean) {
+    setInvite(checked);
+    setError(null);
+    if (!checked) return;
+    // 초대 메일에는 첨부파일을 넣지 않는다. 직접 쓴 제목과 내용은 그대로 둔다.
+    setFiles([]);
+    if (!subject.trim()) setSubject(INVITE_SUBJECT);
+    if (!content.trim()) setContent(INVITE_CONTENT);
+  }
+
+  async function sendInvite() {
+    const response = await fetch(`${API_URL}/admin/invites`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken ?? ""}` },
+      body: JSON.stringify({ to_email: toEmail.trim(), subject: subject.trim(), content: content.trim() }),
+    });
+    if (!response.ok) {
+      setError(await readError(response, "초대 메일을 보내지 못했습니다."));
+      return;
+    }
+    const body = (await response.json()) as InviteResult;
+    if (!body.sent) {
+      setError("초대 메일을 보내지 못했습니다.");
+      return;
+    }
+    onSent();
+  }
 
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
     const next = [...files, ...Array.from(event.target.files ?? [])];
@@ -285,7 +324,15 @@ function MailCompose({ onSent }: { onSent: () => void }) {
     files.forEach((file) => form.append("files", file));
 
     try {
-      const response = await fetch(`${API_URL}/send-email`, { method: "POST", body: form });
+      if (invite) {
+        await sendInvite();
+        return;
+      }
+      const response = await fetch(`${API_URL}/send-email`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken ?? ""}` },
+        body: form,
+      });
       if (!response.ok) {
         setError(await readError(response, "메일을 보내지 못했습니다."));
         return;
@@ -305,6 +352,20 @@ function MailCompose({ onSent }: { onSent: () => void }) {
 
   return (
     <form onSubmit={send} className="flex flex-col gap-4">
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-checked:border-pink-500">
+        <input
+          type="checkbox"
+          checked={invite}
+          onChange={(e) => toggleInvite(e.target.checked)}
+          className="mt-0.5 size-4 accent-pink-500"
+        />
+        <span>
+          <span className="block text-sm font-medium">팀원 초대 메일로 보내기</span>
+          <span className="block text-xs text-muted-foreground">
+            로그인 계정을 만들고, 로그인 주소와 초기 비밀번호를 내용 아래에 자동으로 붙여 보내요. 주소록에 있는 이메일만 초대할 수 있어요.
+          </span>
+        </span>
+      </label>
       <label className="flex flex-col gap-2">
         <span className="text-xs text-muted-foreground">받는 사람</span>
         <Input type="email" value={toEmail} onChange={(e) => setToEmail(e.target.value)} placeholder="someone@example.com" className="h-10" required />
@@ -326,41 +387,43 @@ function MailCompose({ onSent }: { onSent: () => void }) {
         />
       </label>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-xs text-muted-foreground">
-          첨부파일 (선택, 최대 {MAX_ATTACHMENTS}개) — 이미지 또는 PDF/TXT/DOC/HWP
-        </span>
-        <div>
-          <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={files.length >= MAX_ATTACHMENTS}>
-            <FileText />
-            파일 선택
-          </Button>
-          <input ref={fileInputRef} type="file" accept={ATTACH_ACCEPT} multiple hidden onChange={addFiles} />
+      {!invite && (
+        <div className="flex flex-col gap-2">
+          <span className="text-xs text-muted-foreground">
+            첨부파일 (선택, 최대 {MAX_ATTACHMENTS}개) — 이미지 또는 PDF/TXT/DOC/HWP
+          </span>
+          <div>
+            <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={files.length >= MAX_ATTACHMENTS}>
+              <FileText />
+              파일 선택
+            </Button>
+            <input ref={fileInputRef} type="file" accept={ATTACH_ACCEPT} multiple hidden onChange={addFiles} />
+          </div>
+          {files.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {files.map((file, index) => (
+                <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-1.5 text-sm">
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFiles(files.filter((_, i) => i !== index))}
+                    aria-label={`${file.name} 삭제`}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {files.length > 0 && (
-          <ul className="flex flex-col gap-1">
-            {files.map((file, index) => (
-              <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-1.5 text-sm">
-                <span className="truncate">{file.name}</span>
-                <button
-                  type="button"
-                  onClick={() => setFiles(files.filter((_, i) => i !== index))}
-                  aria-label={`${file.name} 삭제`}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      )}
 
       {error !== null && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex justify-end">
         <Button type="submit" size="lg" disabled={!canSend} className="min-w-24">
-          {sending ? "보내는 중…" : "보내기"}
+          {sending ? "보내는 중…" : invite ? "초대 보내기" : "보내기"}
         </Button>
       </div>
     </form>

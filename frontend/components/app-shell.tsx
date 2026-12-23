@@ -22,7 +22,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ContactMailButton } from "@/components/contact-mail-dialog";
 import { OfficeUserPopover } from "@/components/office-user-popover";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { OFFICE_PATH } from "@/lib/api";
+import { OFFICE_PATH, SETUP_PATH, TEAM_OFFICE_PATH } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 const REMOTE_TOP_ICONS = [
@@ -583,6 +583,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const loggedIn = useAppStore((state) => state.loggedIn);
   const setLoggedIn = useAppStore((state) => state.setLoggedIn);
   const role = useAppStore((state) => state.role);
+  const setupRequired = useAppStore((state) => state.setupRequired);
   const dark = useAppStore((state) => state.dark);
   const toggleDark = useAppStore((state) => state.toggleDark);
 
@@ -594,13 +595,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     void useAppStore.persist.rehydrate();
   }, []);
 
-  // Agent Office 전용 사용자는 Agent Office 화면 말고는 들어갈 수 없다.
+  // Agent Office 전용 사용자는 Agent Office, 5층 팀 프로젝트실, 초기 설정 말고는 들어갈 수 없다.
+  // 초기 설정을 마치지 않았으면 초기 설정 화면만 열린다.
   const officeOnly = loggedIn && role === "office";
-  const blocked = officeOnly && pathname !== OFFICE_PATH;
+  const allowedPaths = setupRequired ? [SETUP_PATH] : [OFFICE_PATH, TEAM_OFFICE_PATH, SETUP_PATH];
+  const blocked = officeOnly && !allowedPaths.includes(pathname);
+  const officeHome = setupRequired ? SETUP_PATH : OFFICE_PATH;
 
   useEffect(() => {
-    if (blocked) router.replace(OFFICE_PATH);
-  }, [blocked, router]);
+    if (blocked) router.replace(officeHome);
+  }, [blocked, officeHome, router]);
 
   // 사용자 등록 버튼은 관리자 화면에서 관리자(일반 회원)에게만 보인다.
   const showUserButton = loggedIn && !officeOnly && pathname.startsWith(OFFICE_PATH);
@@ -608,7 +612,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <Remote onHome={() => router.push(officeOnly ? OFFICE_PATH : "/")} showUserButton={showUserButton} />
+      <Remote onHome={() => router.push(officeOnly ? officeHome : "/")} showUserButton={showUserButton} />
       <div
         className={`mx-auto flex w-full max-w-6xl flex-col py-6 pr-6 pl-24 md:py-8 md:pr-10 xl:px-10 ${fullHeightChat ? "h-svh" : "min-h-svh"}`}
       >

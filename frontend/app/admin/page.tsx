@@ -4,6 +4,7 @@ import { ArrowUp, ArrowUpRight } from "lucide-react";
 import type { RobotGear, RobotItem, RobotPalette } from "@/components/agent-robot";
 import { HqBuilding, SpaceTraffic, levelCenterPercent } from "@/components/hq-building";
 import { LiveClock } from "@/components/live-clock";
+import { TEAM_OFFICE_PATH } from "@/lib/api";
 
 type TaskStatus = "진행" | "대기" | "완료";
 
@@ -94,7 +95,11 @@ const STATUS_STYLE: Record<TaskStatus, string> = {
   완료: "bg-emerald-500/15 text-emerald-300",
 };
 
-const ROOF_LEVEL = 5;
+const TEAM_LEVEL = 5;
+const ROOF_LEVEL = 6;
+
+// 5층은 에이전트가 아니라 팀원들이 쓰는 층이다.
+const TEAM_PALETTE: RobotPalette = { main: "#eab308", light: "#fde047", dark: "#a16207" };
 
 function averageProgress(tasks: AgentTask[]) {
   if (tasks.length === 0) return 0;
@@ -238,15 +243,25 @@ export default function AdminPage() {
         <div className="relative mt-2 grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="mx-auto w-full max-w-[600px]">
             <HqBuilding
-              floors={floors.map(({ agent, level }) => ({
-                id: agent.id,
-                level,
-                palette: agent.palette,
-                gear: agent.gear,
-                item: agent.item,
-                name: agent.name,
-                href: agent.href,
-              }))}
+              floors={[
+                ...floors.map(({ agent, level }) => ({
+                  id: agent.id,
+                  level,
+                  palette: agent.palette,
+                  gear: agent.gear,
+                  item: agent.item,
+                  name: agent.name,
+                  href: agent.href,
+                })),
+                {
+                  id: "team",
+                  level: TEAM_LEVEL,
+                  palette: TEAM_PALETTE,
+                  gear: "antenna",
+                  item: "clipboard",
+                  name: "팀 프로젝트실",
+                },
+              ]}
             />
           </div>
 
@@ -267,6 +282,27 @@ export default function AdminPage() {
                   ))}
                 </div>
               </div>
+            </FloorCardSlot>
+
+            <FloorCardSlot level={TEAM_LEVEL} color={TEAM_PALETTE.light}>
+              <Link
+                href={TEAM_OFFICE_PATH}
+                className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                <div
+                  className="rounded-2xl border border-white/10 bg-slate-900/85 px-4 py-3 backdrop-blur transition group-hover:-translate-y-1 group-hover:border-white/30 group-hover:bg-slate-900"
+                  style={{ borderLeft: `3px solid ${TEAM_PALETTE.main}` }}
+                >
+                  <p className="text-[10px] font-semibold tracking-widest" style={{ color: TEAM_PALETTE.light }}>
+                    {TEAM_LEVEL}F · 팀 프로젝트실
+                  </p>
+                  <h3 className="flex items-center gap-1.5 text-base font-bold text-white">
+                    우리 팀 사무실
+                    <ArrowUpRight className="size-4" style={{ color: TEAM_PALETTE.light }} />
+                  </h3>
+                  <p className="text-xs text-slate-400">팀원들이 모여 프로젝트를 하는 층이에요 · 눌러서 들어가기</p>
+                </div>
+              </Link>
             </FloorCardSlot>
 
             {topDown.map(({ agent, level, next }) => {

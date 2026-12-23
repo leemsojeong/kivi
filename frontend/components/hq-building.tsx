@@ -29,14 +29,14 @@ const WALL = 60;
 const ROOF_TOP = 24;
 const FLOOR_PITCH = 170;
 const VIEW_W = 360;
-const VIEW_H = 960;
-const ROOF_LEVEL = 5;
+const VIEW_H = 1130;
+const ROOF_LEVEL = 6;
 
 function floorOffset(level: number) {
   return ROOF_TOP + FLOOR_PITCH * (ROOF_LEVEL - level);
 }
 
-/** 각 층(1~4, 옥상 5)의 세로 중심 위치를 건물 높이 대비 %로 돌려준다. 카드 정렬용. */
+/** 각 층(1~5, 옥상 6)의 세로 중심 위치를 건물 높이 대비 %로 돌려준다. 카드 정렬용. */
 export function levelCenterPercent(level: number) {
   return ((floorOffset(level) + 150) / VIEW_H) * 100;
 }
@@ -664,6 +664,8 @@ const SPOTS: Record<string, [number, number][]> = {
   data: [[3.6, 5.6], [8.2, 4.6]],
   analysis: [[6.2, 5.8], [1.3, 4.4], [10.9, 4.4]],
   mail: [[6.5, 5.6], [1.8, 4.8], [10.6, 2.6]],
+  // 5층은 팀원들이 쓰는 빈 층이라 에이전트를 세우지 않는다.
+  team: [],
 };
 
 const DEFAULT_SPOTS: [number, number][] = [[6, 5], [3, 5]];
@@ -845,7 +847,7 @@ export function HqBuilding({ floors }: { floors: HqFloor[] }) {
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       className="h-auto w-full"
       role="img"
-      aria-label="KIVI 본사 건물. 1층 로비부터 4층 회의실까지 층마다 구역이 나뉘어 있고 에이전트 2~3명이 일하며, 옥상은 테라스입니다."
+      aria-label="KIVI 본사 건물. 1층 로비부터 4층 회의실까지 층마다 구역이 나뉘어 있고 에이전트 2~3명이 일하며, 5층은 팀 프로젝트실, 옥상은 테라스입니다."
     >
       <g stroke="rgba(255,255,255,0.12)" strokeDasharray="3 6">
         <line x1={leftX} y1={0} x2={leftX} y2={VIEW_H} />

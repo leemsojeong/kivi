@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { API_URL, OFFICE_PATH, type LoginResult } from "@/lib/api";
+import { API_URL, OFFICE_PATH, SETUP_PATH, type LoginResult } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -66,8 +66,8 @@ export default function AuthCallbackPage() {
     started.current = true;
     confirmGoogleLogin()
       .then((result) => {
-        setSession(result.role, result.access_token);
-        router.replace(OFFICE_PATH);
+        setSession(result.role, result.access_token, result.setup_required);
+        router.replace(result.setup_required ? SETUP_PATH : OFFICE_PATH);
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : "구글 로그인에 실패했습니다.");
