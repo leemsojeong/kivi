@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import type { RobotGear, RobotItem, RobotPalette } from "@/components/agent-robot";
-import { HqBuilding, SpaceTraffic, levelCenterPercent } from "@/components/hq-building";
+import { HqBuilding, SpaceTraffic, cardCenterPercent, isRightFloor } from "@/components/hq-building";
 import { LiveClock } from "@/components/live-clock";
 import { TEAM_OFFICE_PATH } from "@/lib/api";
 
@@ -95,24 +95,100 @@ const STATUS_STYLE: Record<TaskStatus, string> = {
   완료: "bg-emerald-500/15 text-emerald-300",
 };
 
-const TEAM_LEVEL = 5;
-const ROOF_LEVEL = 6;
+// 본사는 4층, 작업빌딩은 팀원 4개 층 + 프로젝트실이라 5층이다. 옥상은 그 위 칸이다.
+const HQ_ROOF_LEVEL = AGENTS.length + 1;
 
-// 5층은 에이전트가 아니라 팀원들이 쓰는 층이다.
-const TEAM_PALETTE: RobotPalette = { main: "#eab308", light: "#fde047", dark: "#a16207" };
+type TeamAgent = {
+  id: string;
+  name: string;
+  role: string;
+  room: string;
+  palette: RobotPalette;
+  gear: RobotGear;
+  item: RobotItem;
+};
+
+// 작업빌딩 1~4층의 에이전트. 화면에만 쓰는 임시 데이터다.
+const TEAM_AGENTS: TeamAgent[] = [
+  {
+    id: "team-aa",
+    name: "권하늘",
+    role: "AA 아키텍트",
+    room: "설계실",
+    palette: { main: "#0ea5e9", light: "#7dd3fc", dark: "#0369a1" },
+    gear: "antenna",
+    item: "clipboard",
+  },
+  {
+    id: "team-dba",
+    name: "임소정",
+    role: "DBA DB 관리자",
+    room: "DB 서버실",
+    palette: { main: "#eab308", light: "#fde047", dark: "#a16207" },
+    gear: "dish",
+    item: "cube",
+  },
+  {
+    id: "team-dev",
+    name: "박다미",
+    role: "DEV 서버 개발자",
+    room: "서버 개발실",
+    palette: { main: "#10b981", light: "#6ee7b7", dark: "#047857" },
+    gear: "propeller",
+    item: "chart",
+  },
+  {
+    id: "team-fe",
+    name: "김민지",
+    role: "FE 프론트 엔지니어",
+    room: "화면 개발실",
+    palette: { main: "#a855f7", light: "#d8b4fe", dark: "#7e22ce" },
+    gear: "bell",
+    item: "clipboard",
+  },
+];
+
+const TEAM_ROOM_LEVEL = TEAM_AGENTS.length + 1;
+const TEAM_ROOF_LEVEL = TEAM_ROOM_LEVEL + 1;
+const TEAM_PALETTE: RobotPalette = { main: "#f43f5e", light: "#fda4af", dark: "#be123c" };
+
+const NIGHT_SKY =
+  "radial-gradient(120% 60% at 50% 0%, #1e1b4b 0%, transparent 60%), radial-gradient(80% 40% at 20% 100%, #0c4a6e55 0%, transparent 70%), #020617";
+
+// 화면 높이에 맞춰 건물 폭을 정해서, 넓은 화면(lg)에서는 두 건물이 스크롤 없이 한 화면에 들어온다.
+// 240px은 메뉴·제목·여백 높이, 0.678은 5층 건물의 가로/세로 비율이다.
+const BUILDING_SIZE =
+  "mx-auto w-full max-w-[600px] md:w-[calc((100svh-240px)*0.678)] md:min-w-[250px] md:max-w-[calc(100%-100px)]";
+// 건물 양옆에 카드가 놓일 자리까지 더한 폭
+const OFFICE_SIZE = "relative mx-auto mt-2 flex w-full flex-col gap-6 md:block md:max-w-[calc((100svh-240px)*0.678+18rem)] lg:mt-auto";
 
 function averageProgress(tasks: AgentTask[]) {
   if (tasks.length === 0) return 0;
   return Math.round(tasks.reduce((sum, task) => sum + task.progress, 0) / tasks.length);
 }
 
-// 넓은 화면에서는 카드를 해당 층 높이에 맞춰 띄우고, 좁은 화면에서는 건물 아래에 차례로 쌓는다.
-function FloorCardSlot({ level, color, children }: { level: number; color: string; children: ReactNode }) {
+// 중간 화면부터는 카드를 층 반대편 빈자리에 띄워 건물 양쪽에 번갈아 보이고, 좁은 화면에서는 건물 아래에 차례로 쌓는다.
+function FloorCardSlot({
+  level,
+  roofLevel,
+  color,
+  children,
+}: {
+  level: number;
+  roofLevel: number;
+  color: string;
+  children: ReactNode;
+}) {
+  const cardOnLeft = isRightFloor(level);
+
   return (
-    <div className="relative md:absolute md:inset-x-0 md:-translate-y-1/2" style={{ top: `${levelCenterPercent(level)}%` }}>
+    <div
+      className={`md:absolute md:w-44 md:-translate-y-1/2 ${cardOnLeft ? "md:left-0" : "md:right-0"}`}
+      style={{ top: `${cardCenterPercent(level, roofLevel)}%` }}
+    >
       <span
         aria-hidden="true"
-        className="absolute right-full top-1/2 hidden w-6 border-t border-dashed md:block"
+        className={`absolute top-1/2 hidden w-6 border-t border-dashed md:block ${cardOnLeft ? "left-full" : "right-full"}`}
         style={{ borderColor: color }}
       />
       {children}
@@ -138,29 +214,29 @@ function FloorInfo({ agent, level, next }: { agent: Agent; level: number; next: 
         style={{ background: `radial-gradient(100% 60% at 0% 30%, ${agent.palette.main}, transparent)` }}
       />
 
-      <header className="relative flex items-start justify-between px-4 pt-3">
-        <div>
-          <p className="text-[10px] font-semibold tracking-widest" style={{ color: agent.palette.light }}>
+      <header className="relative flex items-start justify-between gap-2 px-4 pt-3 md:items-center md:px-3 md:py-1.5">
+        <div className="min-w-0">
+          <p className="truncate text-[10px] font-semibold tracking-widest" style={{ color: agent.palette.light }}>
             {level}F · {agent.room}
           </p>
-          <h3 className="flex items-baseline gap-1.5 text-base font-bold text-white">
+          <h3 className="flex items-baseline gap-1.5 whitespace-nowrap text-base font-bold text-white md:text-sm">
             {agent.name}
             {agent.href && (
               <ArrowUpRight className="size-4 self-center" style={{ color: agent.palette.light }} />
             )}
-            <span className="text-[10px] font-semibold tracking-widest" style={{ color: agent.palette.light }}>
+            <span className="text-[10px] font-semibold tracking-widest md:hidden" style={{ color: agent.palette.light }}>
               {agent.code}
             </span>
           </h3>
-          <p className="text-xs text-slate-400">{agent.motto}</p>
+          <p className="text-xs text-slate-400 md:hidden">{agent.motto}</p>
         </div>
-        <span className="text-2xl font-bold tabular-nums" style={{ color: agent.palette.light }}>
+        <span className="text-2xl font-bold tabular-nums md:absolute md:right-3 md:bottom-1 md:text-lg" style={{ color: agent.palette.light }}>
           {averageProgress(agent.tasks)}
           <span className="text-sm">%</span>
         </span>
       </header>
 
-      <div className="relative px-4 py-2.5">
+      <div className="relative px-4 py-2.5 md:hidden">
         <ul className="flex flex-col gap-3">
           {agent.tasks.map((task) => (
             <li key={task.label} className="flex flex-col gap-1.5">
@@ -181,7 +257,7 @@ function FloorInfo({ agent, level, next }: { agent: Agent; level: number; next: 
         </ul>
       </div>
 
-      <footer className="relative flex items-center justify-between border-t border-white/5 px-4 py-2 text-xs">
+      <footer className="relative flex items-center justify-between border-t border-white/5 px-4 py-2 text-xs md:hidden">
         <span className="flex items-center gap-1.5 text-slate-400">
           <span
             className={`size-2 rounded-full ${working ? "animate-pulse" : ""}`}
@@ -202,6 +278,87 @@ function FloorInfo({ agent, level, next }: { agent: Agent; level: number; next: 
   );
 }
 
+function TeamBuilding() {
+  const floors = TEAM_AGENTS.map((agent, index) => ({ ...agent, level: index + 1 }));
+
+  return (
+    <section
+      aria-labelledby="team-building-title"
+      className="relative flex flex-col overflow-hidden rounded-3xl p-4 text-white sm:p-6 lg:p-4"
+      style={{ background: NIGHT_SKY }}
+    >
+      <SpaceTraffic />
+
+      <div className="relative">
+        <h2 id="team-building-title" className="text-xl font-bold">
+          작업빌딩 · 멀티에이전트 사무실
+        </h2>
+        <p className="text-xs text-slate-400">2팀 에이전트가 한 층씩 맡아요 · 예시 데이터</p>
+      </div>
+
+      <div className={OFFICE_SIZE}>
+        <div className={BUILDING_SIZE}>
+          <HqBuilding
+            sign="작업빌딩"
+            label="작업빌딩. 1층부터 4층까지 2팀 에이전트가 한 명씩 일하고, 5층은 팀 프로젝트실, 옥상은 테라스입니다."
+            floors={[
+              ...floors,
+              {
+                id: "team",
+                level: TEAM_ROOM_LEVEL,
+                palette: TEAM_PALETTE,
+                gear: "antenna",
+                item: "clipboard",
+                name: "팀 프로젝트실",
+              },
+            ]}
+          />
+        </div>
+
+        <div className="flex flex-col gap-4 md:contents">
+          <FloorCardSlot level={TEAM_ROOM_LEVEL} roofLevel={TEAM_ROOF_LEVEL} color={TEAM_PALETTE.light}>
+            <Link
+              href={TEAM_OFFICE_PATH}
+              className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+              <div
+                className="rounded-2xl border border-white/10 bg-slate-900/85 px-4 py-3 backdrop-blur md:px-3 md:py-1.5 transition group-hover:-translate-y-1 group-hover:border-white/30 group-hover:bg-slate-900"
+                style={{ borderLeft: `3px solid ${TEAM_PALETTE.main}` }}
+              >
+                <p className="text-[10px] font-semibold tracking-widest" style={{ color: TEAM_PALETTE.light }}>
+                  {TEAM_ROOM_LEVEL}F · 팀 프로젝트실
+                </p>
+                <h3 className="flex items-center gap-1.5 whitespace-nowrap text-base font-bold text-white md:text-sm">
+                  우리 팀 사무실
+                  <ArrowUpRight className="size-4" style={{ color: TEAM_PALETTE.light }} />
+                </h3>
+                <p className="text-xs text-slate-400 md:hidden">팀원들이 모여 프로젝트를 하는 층이에요 · 눌러서 들어가기</p>
+              </div>
+            </Link>
+          </FloorCardSlot>
+
+          {[...floors].reverse().map((agent) => (
+            <FloorCardSlot key={agent.id} level={agent.level} roofLevel={TEAM_ROOF_LEVEL} color={agent.palette.light}>
+              <div
+                className="rounded-2xl border border-white/10 bg-slate-900/85 px-4 py-3 backdrop-blur md:px-3 md:py-1.5"
+                style={{ borderLeft: `3px solid ${agent.palette.main}` }}
+              >
+                <p className="text-[10px] font-semibold tracking-widest" style={{ color: agent.palette.light }}>
+                  {agent.level}F · {agent.room}
+                </p>
+                <div className="md:flex md:items-baseline md:gap-1.5">
+                  <h3 className="text-base font-bold whitespace-nowrap text-white md:text-sm">{agent.name}</h3>
+                  <p className="text-xs text-slate-400 md:truncate">{agent.role}</p>
+                </div>
+              </div>
+            </FloorCardSlot>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function AdminPage() {
   const tasks = AGENTS.flatMap((agent) => agent.tasks);
   const inProgress = tasks.filter((task) => task.status === "진행").length;
@@ -211,40 +368,39 @@ export default function AdminPage() {
   const topDown = [...floors].reverse();
 
   return (
-    <main className="mt-4 flex flex-col gap-4 pb-6">
+    <main className="mt-4 flex flex-col gap-4 pb-6 xl:relative xl:left-1/2 xl:w-[min(100vw-13rem,1480px)] xl:-translate-x-1/2">
       <h1 className="text-xl font-semibold">관리자 페이지</h1>
 
-      <section
-        aria-labelledby="agent-office-title"
-        className="relative overflow-hidden rounded-3xl p-4 text-white sm:p-6"
-        style={{
-          background:
-            "radial-gradient(120% 60% at 50% 0%, #1e1b4b 0%, transparent 60%), radial-gradient(80% 40% at 20% 100%, #0c4a6e55 0%, transparent 70%), #020617",
-        }}
-      >
-        <SpaceTraffic />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section
+          aria-labelledby="agent-office-title"
+          className="relative flex flex-col overflow-hidden rounded-3xl p-4 text-white sm:p-6 lg:p-4"
+          style={{ background: NIGHT_SKY }}
+        >
+          <SpaceTraffic />
 
-        <div className="relative flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 id="agent-office-title" className="text-xl font-bold">
-              KIVI 본사 · 멀티에이전트 사무실
-            </h2>
-            <p className="text-xs text-slate-400">1층에서 받은 일이 위층으로 올라가요 · 예시 데이터</p>
-          </div>
-          <span className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-            <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
-            LIVE
-            <span className="text-slate-300">
-              <LiveClock />
+          <div className="relative flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="agent-office-title" className="text-xl font-bold">
+                KIVI 본사 · 멀티에이전트 사무실
+              </h2>
+              <p className="text-xs text-slate-400">1층에서 받은 일이 위층으로 올라가요 · 예시 데이터</p>
+            </div>
+            <span className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+              <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
+              LIVE
+              <span className="text-slate-300">
+                <LiveClock />
+              </span>
             </span>
-          </span>
-        </div>
+          </div>
 
-        <div className="relative mt-2 grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="mx-auto w-full max-w-[600px]">
-            <HqBuilding
-              floors={[
-                ...floors.map(({ agent, level }) => ({
+          <div className={OFFICE_SIZE}>
+            <div className={BUILDING_SIZE}>
+              <HqBuilding
+                sign="KIVI HQ"
+                label="KIVI 본사 건물. 1층 로비부터 4층 회의실까지 층마다 구역이 나뉘어 있고 에이전트 2~3명이 일하며, 옥상은 테라스입니다."
+                floors={floors.map(({ agent, level }) => ({
                   id: agent.id,
                   level,
                   palette: agent.palette,
@@ -252,80 +408,53 @@ export default function AdminPage() {
                   item: agent.item,
                   name: agent.name,
                   href: agent.href,
-                })),
-                {
-                  id: "team",
-                  level: TEAM_LEVEL,
-                  palette: TEAM_PALETTE,
-                  gear: "antenna",
-                  item: "clipboard",
-                  name: "팀 프로젝트실",
-                },
-              ]}
-            />
-          </div>
+                }))}
+              />
+            </div>
 
-          <div className="relative flex flex-col gap-4 md:block">
-            <FloorCardSlot level={ROOF_LEVEL} color="#cbd5e1">
-              <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 backdrop-blur">
-                <p className="text-[10px] font-semibold tracking-widest text-slate-300">RF · 옥상 테라스 관제실</p>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {[
-                    { label: "에이전트", value: AGENTS.length },
-                    { label: "진행 중", value: inProgress },
-                    { label: "남은 일", value: remaining },
-                  ].map(({ label, value }) => (
-                    <div key={label} className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2">
-                      <p className="text-2xl font-bold tabular-nums">{value}</p>
-                      <p className="text-xs text-slate-400">{label}</p>
-                    </div>
-                  ))}
+            <div className="flex flex-col gap-4 md:contents">
+              <FloorCardSlot level={HQ_ROOF_LEVEL} roofLevel={HQ_ROOF_LEVEL} color="#cbd5e1">
+                <div className="rounded-2xl border border-white/10 bg-slate-900/85 p-4 backdrop-blur md:px-3 md:py-1.5">
+                  <p className="text-[10px] font-semibold tracking-widest text-slate-300">RF · 옥상 테라스 관제실</p>
+                  <div className="mt-2 grid grid-cols-3 gap-2 md:mt-0.5">
+                    {[
+                      { label: "에이전트", value: AGENTS.length },
+                      { label: "진행 중", value: inProgress },
+                      { label: "남은 일", value: remaining },
+                    ].map(({ label, value }) => (
+                      <div key={label} className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 md:border-0 md:bg-transparent md:p-0">
+                        <p className="text-2xl font-bold tabular-nums md:text-base md:leading-5">{value}</p>
+                        <p className="text-xs whitespace-nowrap text-slate-400 md:text-[10px]">{label}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </FloorCardSlot>
+              </FloorCardSlot>
 
-            <FloorCardSlot level={TEAM_LEVEL} color={TEAM_PALETTE.light}>
-              <Link
-                href={TEAM_OFFICE_PATH}
-                className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-              >
-                <div
-                  className="rounded-2xl border border-white/10 bg-slate-900/85 px-4 py-3 backdrop-blur transition group-hover:-translate-y-1 group-hover:border-white/30 group-hover:bg-slate-900"
-                  style={{ borderLeft: `3px solid ${TEAM_PALETTE.main}` }}
-                >
-                  <p className="text-[10px] font-semibold tracking-widest" style={{ color: TEAM_PALETTE.light }}>
-                    {TEAM_LEVEL}F · 팀 프로젝트실
-                  </p>
-                  <h3 className="flex items-center gap-1.5 text-base font-bold text-white">
-                    우리 팀 사무실
-                    <ArrowUpRight className="size-4" style={{ color: TEAM_PALETTE.light }} />
-                  </h3>
-                  <p className="text-xs text-slate-400">팀원들이 모여 프로젝트를 하는 층이에요 · 눌러서 들어가기</p>
-                </div>
-              </Link>
-            </FloorCardSlot>
-
-            {topDown.map(({ agent, level, next }) => {
-              const card = <FloorInfo agent={agent} level={level} next={next} />;
-              return (
-                <FloorCardSlot key={agent.id} level={level} color={agent.palette.light}>
-                  {agent.href ? (
-                    <Link
-                      href={agent.href}
-                      aria-label={`${agent.name} - 관리 페이지로 이동`}
-                      className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      {card}
-                    </Link>
-                  ) : (
-                    card
-                  )}
-                </FloorCardSlot>
-              );
-            })}
+              {topDown.map(({ agent, level, next }) => {
+                const card = <FloorInfo agent={agent} level={level} next={next} />;
+                return (
+                  <FloorCardSlot key={agent.id} level={level} roofLevel={HQ_ROOF_LEVEL} color={agent.palette.light}>
+                    {agent.href ? (
+                      <Link
+                        href={agent.href}
+                        aria-label={`${agent.name} - 관리 페이지로 이동`}
+                        className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        {card}
+                      </Link>
+                    ) : (
+                      card
+                    )}
+                  </FloorCardSlot>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <TeamBuilding />
+      </div>
     </main>
   );
 }
