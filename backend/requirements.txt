@@ -6,7 +6,7 @@ pandas
 scikit-learn
 seaborn
 python-multipart
-xgboost
+xgboost; platform_system != "Linux"
 openpyxl
 xlrd
 googlemaps
