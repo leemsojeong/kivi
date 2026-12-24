@@ -7,16 +7,25 @@ import {
   type RobotPalette,
 } from "@/components/agent-robot";
 
-export type HqFloor = {
-  id: string;
-  level: number;
+export type HqAgent = {
   palette: RobotPalette;
   gear: RobotGear;
   item: RobotItem;
   name: string;
   href?: string;
-  /** 있으면 담당 에이전트 머리 위에 이름과 이 역할을 띄운다. */
+  /** 있으면 에이전트 머리 위에 이름과 이 역할을 띄운다. */
   role?: string;
+};
+
+export type HqFloor = HqAgent & {
+  id: string;
+  level: number;
+  /** 담당 옆에 서는 동료. 적지 않은 자리에는 담당과 같은 모습의 동료가 선다. */
+  staff?: HqAgent[];
+  /** 층 색과 다른 모습의 담당을 세울 때 쓴다. 없으면 층의 값이 곧 담당이다. */
+  lead?: HqAgent;
+  /** 아무도 없는 빈 층. 계단만 그린다. */
+  vacant?: boolean;
 };
 
 // ─── 건물 좌표계 ───────────────────────────────────────────
@@ -29,31 +38,39 @@ const ROOM_Y = 7;
 const SLAB = 10;
 const WALL = 60;
 const ROOF_TOP = 24;
-const FLOOR_PITCH = 115;
-// 짝수 층을 오른쪽으로 미는 거리. 층이 지그재그로 어긋나서 층 간격을 좁혀도 방이 덜 가려진다.
-const FLOOR_SHIFT = 200;
-const VIEW_W = 380 + FLOOR_SHIFT;
+// 방 하나와 양옆 층 번호표가 차지하는 폭
+const FLOOR_W = 380;
 // 1층 바닥 아래로 남기는 공간까지 더한 높이
 const GROUND_H = 256;
 
+/** 층을 좌우로 번갈아 놓는 방식. pitch는 층 간격, shift는 오른쪽 층을 미는 거리다. */
+export type BuildingLayout = { pitch: number; shift: number; rightFloors: "odd" | "even" };
+
+// 두 건물 모두 방 폭(304)보다 넓게 벌려서 층이 서로 가리지 않는다. 본사는 짝수 층, 작업빌딩은 홀수 층이 오른쪽이다.
+export const HQ_LAYOUT: BuildingLayout = { pitch: 95, shift: 312, rightFloors: "even" };
+export const TEAM_LAYOUT: BuildingLayout = { pitch: 95, shift: 312, rightFloors: "odd" };
+
 // roofLevel은 옥상이 몇 번째 층인지다. 4층 건물이면 5.
-function floorOffset(level: number, roofLevel: number) {
-  return ROOF_TOP + FLOOR_PITCH * (roofLevel - level);
+function floorOffset(level: number, roofLevel: number, layout: BuildingLayout) {
+  return ROOF_TOP + layout.pitch * (roofLevel - level);
 }
 
-function viewHeight(roofLevel: number) {
-  return floorOffset(1, roofLevel) + GROUND_H;
+function viewWidth(layout: BuildingLayout) {
+  return FLOOR_W + layout.shift;
 }
 
-/** 짝수 층은 오른쪽, 홀수 층은 왼쪽에 선다. */
-export function isRightFloor(level: number) {
-  return level % 2 === 0;
+function viewHeight(roofLevel: number, layout: BuildingLayout) {
+  return floorOffset(1, roofLevel, layout) + GROUND_H;
 }
 
-/** 층 반대편 빈자리(같은 쪽 위아래 층 사이)의 세로 중심을 건물 높이 대비 %로 돌려준다. 카드 정렬용. */
+export function isRightFloor(level: number, layout: BuildingLayout) {
+  return (level % 2 === 0) === (layout.rightFloors === "even");
+}
+
+/** 본사 건물에서 층 반대편 빈자리(같은 쪽 위아래 층 사이)의 세로 중심을 건물 높이 대비 %로 돌려준다. 카드 정렬용. */
 export function cardCenterPercent(level: number, roofLevel: number) {
-  const gapCenter = isRightFloor(level) ? 101 : 141;
-  return ((floorOffset(level, roofLevel) + gapCenter) / viewHeight(roofLevel)) * 100;
+  const gapCenter = isRightFloor(level, HQ_LAYOUT) ? 101 : 141;
+  return ((floorOffset(level, roofLevel, HQ_LAYOUT) + gapCenter) / viewHeight(roofLevel, HQ_LAYOUT)) * 100;
 }
 
 type P3 = [number, number, number];
@@ -313,39 +330,31 @@ function Rack({ x0, y0, x1, y1, h, palette, seed }: { x0: number; y0: number; x1
   );
 }
 
-function dataFloor(palette: RobotPalette): Piece[] {
-  const front = [0, 1, 2, 3, 4];
-  const back = [0, 1, 2, 3];
+// 본사 2층: 왼쪽 앞에 데이터 담당, 나머지에 개발·운영 여섯 명이 세 명씩 두 줄로 일한다.
+// 자리 순서는 SPOTS.data 와 같다(담당 다음에 뒷줄 셋, 앞줄 셋).
+function dataFloor(floor: HqFloor): Piece[] {
+  const desks: [number, number, number][] = [
+    [0.5, 4.5, 1.9],
+    [4.4, 0.7, 2],
+    [7.6, 0.7, 2],
+    [10.1, 0.7, 1.8],
+    [4.4, 4.4, 2],
+    [7.6, 4.4, 2],
+    [10.1, 4.4, 1.8],
+  ];
   return [
     piece("stairs", [0.2, 0, 2.2, 2.4], <StairCore />),
-    ...front.map((i) =>
+    ...[2.4, 3.4, 6.6].map((x, i) =>
       piece(
-        `rack-a${i}`,
-        [6.4 + i, 0.3, 7.25 + i, 1.5],
-        <Rack x0={6.4 + i} y0={0.3} x1={7.25 + i} y1={1.5} h={46} palette={palette} seed={i} />,
+        `rack-${i}`,
+        [x, 0.3, x + 0.85, 1.5],
+        <Rack x0={x} y0={0.3} x1={x + 0.85} y1={1.5} h={46} palette={floor.palette} seed={i} />,
       ),
     ),
-    ...back.map((i) =>
-      piece(
-        `rack-b${i}`,
-        [7.4 + i, 2.6, 8.25 + i, 3.4],
-        <Rack x0={7.4 + i} y0={2.6} x1={8.25 + i} y1={3.4} h={40} palette={palette} seed={i + 2} />,
-      ),
+    ...desks.map(([x, y, w], i) =>
+      piece(`desk-${i}`, [x, y, x + w, y + 0.9], <Desk x={x} y={y} w={w} screen={agentAt(floor, i).palette.light} />),
     ),
-    piece("partition", [5.6, 0.3, 5.8, 3.6], <Box x0={5.6} y0={0.3} x1={5.8} y1={3.6} h={34} shade={tint(palette)} />),
-    piece("desk-a", [0.6, 3, 2.6, 3.9], <Desk x={0.6} y={3} screen={palette.light} />),
-    piece("desk-b", [2.9, 3, 4.9, 3.9], <Desk x={2.9} y={3} screen="#38bdf8" />),
-    piece("chair-a", [1.3, 4.1, 1.9, 4.7], <Chair x={1.3} y={4.1} shade={tint(palette)} />),
-    piece("chair-b", [3.6, 4.1, 4.2, 4.7], <Chair x={3.6} y={4.1} shade={tint(palette)} />),
-    piece(
-      "cubes",
-      [10.6, 5.3, 11.4, 6.1],
-      <g>
-        <Box x0={10.6} y0={5.3} x1={11.4} y1={6.1} h={8} shade={tint(palette)} />
-        <Box x0={10.75} y0={5.45} x1={11.25} y1={5.95} z0={8} h={7} shade={WHITE} />
-      </g>,
-    ),
-    piece("plant", [0.5, 5.3, 1.1, 5.9], <Plant x={0.8} y={5.6} />),
+    piece("plant", [0.4, 3.1, 1, 3.7], <Plant x={0.7} y={3.4} />),
   ];
 }
 
@@ -485,127 +494,55 @@ function mailFloor(palette: RobotPalette): Piece[] {
   ];
 }
 
-// AA 아키텍트: 벽에 설계도, 가운데에 건물 모형이 놓인 큰 탁자
-function architectFloor(palette: RobotPalette): Piece[] {
-  const boxes: [number, number, number, number][] = [
-    [4, 4.9, 34, 44],
-    [5.6, 6.5, 34, 44],
-    [7.2, 8.1, 34, 44],
-    [5.6, 6.5, 19, 29],
-  ];
-  const links: [P3, P3][] = [
-    [[4.9, 0.05, 39], [5.6, 0.05, 39]],
-    [[6.5, 0.05, 39], [7.2, 0.05, 39]],
-    [[6.05, 0.05, 34], [6.05, 0.05, 29]],
-  ];
-  const seats = [4.6, 6, 7.4];
-  return [
-    piece("stairs", [0.2, 0, 2.2, 2.4], <StairCore />),
-    piece(
-      "blueprint",
-      [3.4, 0, 8.7, 0.05],
-      <g>
-        <polygon points={wallY(3.4, 8.7, 15, 49)} fill="#0c4a6e" stroke={palette.light} />
-        {boxes.map(([x0, x1, z0, z1]) => (
-          <polygon key={`${x0}-${z0}`} points={wallY(x0, x1, z0, z1)} fill="none" stroke="#e0f2fe" strokeWidth={1.2} />
-        ))}
-        {links.map(([a, b]) => (
-          <polyline key={poly(a, b)} points={poly(a, b)} stroke="#e0f2fe" strokeWidth={1.2} />
-        ))}
-      </g>,
-    ),
-    ...seats.map((x) =>
-      piece(`chair-back-${x}`, [x, 1.6, x + 0.6, 2.2], <Chair x={x} y={1.6} shade={tint(palette)} facing="front" />),
-    ),
-    piece(
-      "model-table",
-      [4, 2.3, 8.6, 3.8],
-      <g>
-        <Box x0={4} y0={2.3} x1={8.6} y1={3.8} h={11} shade={WOOD} />
-        <Box x0={4.6} y0={2.6} x1={5.4} y1={3.3} z0={11} h={15} shade={WHITE} />
-        <Box x0={5.8} y0={2.7} x1={6.6} y1={3.4} z0={11} h={22} shade={tint(palette)} />
-        <Box x0={7} y0={2.6} x1={7.9} y1={3.4} z0={11} h={9} shade={WHITE} />
-      </g>,
-    ),
-    piece("desk", [9.4, 1, 11.4, 1.9], <Desk x={9.4} y={1} screen={palette.light} />),
-    piece("chair", [10.1, 2.05, 10.7, 2.65], <Chair x={10.1} y={2.05} shade={tint(palette)} />),
-    piece("plant-a", [0.5, 4.6, 1.1, 5.2], <Plant x={0.8} y={4.9} size={1.2} />),
-    piece("plant-b", [11, 4.9, 11.6, 5.5], <Plant x={11.3} y={5.2} />),
-  ];
-}
-
-// DEV 서버 개발자: 벽에 코드 화면, 책상 네 개와 시험용 서버
-function serverDevFloor(palette: RobotPalette): Piece[] {
-  const lines: [number, number, string][] = [
-    [0, 2.2, palette.light],
-    [0.4, 1.6, "#e2e8f0"],
-    [0.4, 2.4, "#38bdf8"],
-    [0.8, 1.2, "#fbbf24"],
-    [0, 0.9, palette.light],
+// 2팀 회의실: 가운데 큰 탁자에 둘러앉고, 네 귀퉁이에 각자 책상이 있다.
+// 의자와 벽 화면의 칸은 팀원 색을 따라간다. 자리 순서는 SPOTS.team 과 같다.
+function teamFloor(floor: HqFloor): Piece[] {
+  const members = SPOTS.team.map((_, index) => agentAt(floor, index).palette);
+  const desks: [number, number][] = [[2.9, 0.4], [9.6, 0.4], [0.5, 3.4], [9.7, 3.9]];
+  const chairs: [number, number, "back" | "front"][] = [
+    [4.4, 2.2, "front"],
+    [6.2, 2.2, "front"],
+    [4.4, 4.55, "back"],
+    [6.2, 4.55, "back"],
   ];
   return [
     piece("stairs", [0.2, 0, 2.2, 2.4], <StairCore />),
     piece(
-      "code",
-      [3, 0, 7.4, 0.05],
+      "meeting-screen",
+      [5.2, 0, 9.2, 0.05],
       <g>
-        <polygon points={wallY(3, 7.4, 16, 50)} fill="#020617" stroke={palette.main} />
-        {lines.map(([indent, length, color], i) => (
-          <polygon key={i} points={wallY(3.4 + indent, 3.4 + indent + length, 42 - i * 5.5, 44.5 - i * 5.5)} fill={color} />
-        ))}
+        <polygon points={wallY(5.2, 9.2, 16, 50)} fill="#0f172a" stroke={floor.palette.light} />
+        {members.map((palette, i) => {
+          const x = 5.45 + i * 0.92;
+          return (
+            <g key={i}>
+              <polygon points={wallY(x, x + 0.72, 41, 46)} fill={palette.main} />
+              <polygon points={wallY(x, x + 0.72, 31, 38)} fill={palette.light} opacity={0.8} />
+              <polygon points={wallY(x, x + 0.72, 21, 28)} fill={palette.light} opacity={0.35} />
+            </g>
+          );
+        })}
       </g>,
     ),
-    ...[2.8, 5.4].flatMap((x) =>
-      [1.3, 3.5].flatMap((y) => [
-        piece(`desk-${x}-${y}`, [x, y, x + 2, y + 0.9], <Desk x={x} y={y} screen={palette.light} />),
-        piece(`chair-${x}-${y}`, [x + 0.7, y + 1.05, x + 1.3, y + 1.65], <Chair x={x + 0.7} y={y + 1.05} shade={tint(palette)} />),
-      ]),
+    ...desks.map(([x, y], i) =>
+      piece(`desk-${i}`, [x, y, x + 2, y + 0.9], <Desk x={x} y={y} screen={members[i].light} />),
     ),
-    ...[0, 1, 2].map((i) =>
-      piece(
-        `rack-${i}`,
-        [8.7 + i, 0.3, 9.55 + i, 1.5],
-        <Rack x0={8.7 + i} y0={0.3} x1={9.55 + i} y1={1.5} h={42} palette={palette} seed={i} />,
-      ),
+    ...chairs.map(([x, y, facing], i) =>
+      piece(`chair-${i}`, [x, y, x + 0.6, y + 0.6], <Chair x={x} y={y} shade={tint(members[i])} facing={facing} />),
     ),
-    piece("plant", [0.5, 4.6, 1.1, 5.2], <Plant x={0.8} y={4.9} />),
-  ];
-}
-
-// FE 프론트 엔지니어: 벽에 웹 화면과 휴대폰 화면 시안, 책상과 소파
-function frontFloor(palette: RobotPalette): Piece[] {
-  return [
-    piece("stairs", [0.2, 0, 2.2, 2.4], <StairCore />),
     piece(
-      "mockups",
-      [3, 0, 9.2, 0.05],
+      "meeting-table",
+      [3.9, 2.95, 7.3, 4.4],
       <g>
-        <polygon points={wallY(3, 7.2, 15, 50)} fill="#f8fafc" />
-        <polygon points={wallY(3, 7.2, 45, 50)} fill={palette.main} />
-        <polygon points={wallY(3.3, 4.3, 18, 42)} fill={palette.light} />
-        <polygon points={wallY(4.6, 6.9, 32, 42)} fill="#cbd5e1" />
-        <polygon points={wallY(4.6, 5.6, 18, 29)} fill="#fda4af" />
-        <polygon points={wallY(5.9, 6.9, 18, 29)} fill="#7dd3fc" />
-        <polygon points={wallY(7.9, 9.2, 15, 48)} fill="#0f172a" stroke={palette.light} />
-        <polygon points={wallY(8.05, 9.05, 32, 45)} fill={palette.main} />
-        <polygon points={wallY(8.05, 9.05, 19, 29)} fill="#e2e8f0" />
+        <Box x0={3.9} y0={2.95} x1={7.3} y1={4.4} h={11} shade={WOOD} />
+        {[4.5, 6.3].flatMap((x) =>
+          [3.1, 3.95].map((y) => (
+            <polygon key={`${x}-${y}`} points={poly([x, y, 11.2], [x + 0.5, y, 11.2], [x + 0.5, y + 0.3, 11.2], [x, y + 0.3, 11.2])} fill="#f8fafc" />
+          )),
+        )}
       </g>,
     ),
-    ...[3, 5.6].flatMap((x) => [
-      piece(`desk-${x}`, [x, 2.4, x + 2, 3.3], <Desk x={x} y={2.4} screen={x === 3 ? "#fda4af" : palette.light} />),
-      piece(`chair-${x}`, [x + 0.7, 3.45, x + 1.3, 4.05], <Chair x={x + 0.7} y={3.45} shade={tint(palette)} />),
-    ]),
-    piece(
-      "sofa",
-      [10.4, 0.6, 11.7, 3.4],
-      <g>
-        <Box x0={10.4} y0={0.6} x1={11.7} y1={3.4} h={8} shade={tint(palette)} />
-        <Box x0={11.4} y0={0.6} x1={11.7} y1={3.4} z0={8} h={10} shade={tint(palette)} />
-      </g>,
-    ),
-    piece("coffee", [9.2, 1.4, 9.9, 2.6], <Box x0={9.2} y0={1.4} x1={9.9} y1={2.6} h={5} shade={WOOD} />),
-    piece("plant-a", [0.5, 4.6, 1.1, 5.2], <Plant x={0.8} y={4.9} size={1.1} />),
-    piece("plant-b", [11, 4.7, 11.6, 5.3], <Plant x={11.3} y={5} size={1.2} />),
+    piece("plant", [7.9, 5.7, 8.5, 6.3], <Plant x={8.2} y={6} />),
   ];
 }
 
@@ -695,15 +632,13 @@ function roofTerrace(sign: string): Piece[] {
   ];
 }
 
-function interiorFor(id: string, palette: RobotPalette): Piece[] {
+function interiorFor(floor: HqFloor): Piece[] {
+  const { id, palette } = floor;
   if (id === "plan") return lobbyFloor(palette);
-  if (id === "data") return dataFloor(palette);
+  if (id === "data") return dataFloor(floor);
   if (id === "analysis") return analysisFloor(palette);
   if (id === "mail") return mailFloor(palette);
-  if (id === "team-aa") return architectFloor(palette);
-  if (id === "team-dba") return dataFloor(palette);
-  if (id === "team-dev") return serverDevFloor(palette);
-  if (id === "team-fe") return frontFloor(palette);
+  if (id === "team") return teamFloor(floor);
   return [piece("stairs", [0.2, 0, 2.2, 2.4], <StairCore />)];
 }
 
@@ -727,10 +662,10 @@ const FLOOR_ZONES: Record<string, FloorZones> = {
   },
   data: {
     zones: [
-      { name: "작업석", x0: 0, x1: 5.7 },
-      { name: "서버실", x0: 5.7, x1: 12 },
+      { name: "데이터", x0: 0, x1: 3.4 },
+      { name: "개발 · 운영실", x0: 3.4, x1: 12 },
     ],
-    dividers: [{ x: 5.7, y0: 4.6, y1: 6.9 }],
+    dividers: [],
   },
   analysis: {
     zones: [
@@ -754,16 +689,15 @@ const FLOOR_ZONES: Record<string, FloorZones> = {
       { x: 9.6, y0: 4.8, y1: 6.9 },
     ],
   },
-  "team-aa": { zones: [{ name: "설계실", x0: 0, x1: 12, labelX: 3 }], dividers: [] },
-  "team-dba": {
+  // 벽 없이 트인 회의실이라 칸막이를 두지 않는다.
+  team: {
     zones: [
-      { name: "작업석", x0: 0, x1: 5.7 },
-      { name: "DB 서버실", x0: 5.7, x1: 12 },
+      { name: "서버 개발석", x0: 0, x1: 3.4 },
+      { name: "팀 회의실", x0: 3.4, x1: 9.2 },
+      { name: "화면 개발석", x0: 9.2, x1: 12 },
     ],
-    dividers: [{ x: 5.7, y0: 4.6, y1: 6.9 }],
+    dividers: [],
   },
-  "team-dev": { zones: [{ name: "서버 개발실", x0: 0, x1: 12, labelX: 3 }], dividers: [] },
-  "team-fe": { zones: [{ name: "화면 개발실", x0: 0, x1: 12, labelX: 3 }], dividers: [] },
 };
 
 function dividerPieces(id: string, palette: RobotPalette): Piece[] {
@@ -814,15 +748,12 @@ function ZoneMarks({ id, palette }: { id: string; palette: RobotPalette }) {
 // 첫 번째 자리가 그 층의 담당 에이전트다. 나머지는 같은 팀 동료.
 const SPOTS: Record<string, [number, number][]> = {
   plan: [[6.8, 4], [3, 3.6], [10.9, 3]],
-  data: [[3.6, 5.6], [8.2, 4.6]],
+  data: [[1.7, 6.4], [4.6, 2.4], [7.8, 2.4], [11, 2.4], [4.6, 6.2], [7.8, 6.2], [11, 6.2]],
   analysis: [[6.2, 5.8], [1.3, 4.4], [10.9, 4.4]],
-  mail: [[6.5, 5.6], [1.8, 4.8], [10.6, 2.6]],
-  // 작업빌딩은 한 층을 한 명이 쓴다. 꼭대기 프로젝트실은 다 같이 쓰는 빈 층이다.
-  "team-aa": [[8.4, 5.4]],
-  "team-dba": [[8.2, 4.9]],
-  "team-dev": [[9.2, 4.6]],
-  "team-fe": [[7.6, 5.4]],
-  team: [],
+  // 세 명 모두 이름표가 있어서 이름표끼리, 그리고 옥상과 겹치지 않게 떨어뜨린다.
+  mail: [[8.4, 5.6], [4.2, 6.2], [10.6, 2.6]],
+  // 작업빌딩 5층에는 2팀 네 명이 각자 책상 앞에 선다.
+  team: [[3.3, 1.9], [10.5, 1.9], [1.5, 5.3], [10.8, 5.6]],
 };
 
 const DEFAULT_SPOTS: [number, number][] = [[6, 5], [3, 5]];
@@ -833,15 +764,22 @@ const ROBOT_H = (ROBOT_W * 156) / 124;
 const FOOT_X = (60 * ROBOT_W) / 124;
 const FOOT_Y = (136 * ROBOT_H) / 156;
 
+function agentAt(floor: HqFloor, index: number): HqAgent {
+  if (index === 0) return floor.lead ?? floor;
+  const { palette, gear, item, name } = floor;
+  return floor.staff?.[index - 1] ?? { palette, gear, item, name };
+}
+
 function StandingAgent({ floor, index, x, y }: { floor: HqFloor; index: number; x: number; y: number }) {
+  const agent = agentAt(floor, index);
   const [sx, sy] = px(x, y);
   return (
     <svg x={sx - FOOT_X} y={sy - FOOT_Y} width={ROBOT_W} height={ROBOT_H} overflow="visible">
       <AgentRobot
         id={`hq-${floor.id}-${index}`}
-        palette={floor.palette}
-        gear={floor.gear}
-        item={floor.item}
+        palette={agent.palette}
+        gear={agent.gear}
+        item={agent.item}
         delay={floor.level * 0.4 + index * 0.3}
         showFloor={false}
       />
@@ -850,15 +788,16 @@ function StandingAgent({ floor, index, x, y }: { floor: HqFloor; index: number; 
 }
 
 function agentPieces(floor: HqFloor): Piece[] {
+  if (floor.vacant) return [];
   return (SPOTS[floor.id] ?? DEFAULT_SPOTS).map(([x, y], index) => {
     const body = <StandingAgent floor={floor} index={index} x={x} y={y} />;
-    const linked = index === 0 && floor.href;
+    const { name, href } = agentAt(floor, index);
     return piece(
       `agent-${index}`,
       [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
-      linked ? (
-        <Link href={floor.href ?? ""} aria-label={`${floor.name} - 관리 페이지로 이동`} className="cursor-pointer">
-          <title>{`${floor.name} 관리 페이지로 이동`}</title>
+      href ? (
+        <Link href={href} aria-label={`${name} - 관리 페이지로 이동`} className="cursor-pointer">
+          <title>{`${name} 관리 페이지로 이동`}</title>
           {body}
         </Link>
       ) : (
@@ -868,38 +807,50 @@ function agentPieces(floor: HqFloor): Piece[] {
   });
 }
 
-// 담당 에이전트 머리 위 이름표. 가구에 가려지지 않게 맨 마지막에 그린다.
+// 에이전트 머리 위 이름표. 가구에 가려지지 않게 맨 마지막에 그린다.
 const TAG_W = 68;
 const TAG_H = 21;
 
-function NameTag({ floor }: { floor: HqFloor }) {
-  const spot = SPOTS[floor.id]?.[0];
-  if (!floor.role || !spot) return null;
-  const [sx, sy] = px(...spot);
-  const top = sy - FOOT_Y - TAG_H - 2;
-  return (
-    <g textAnchor="middle">
-      <rect x={sx - TAG_W / 2} y={top} width={TAG_W} height={TAG_H} rx={4} fill="#020617" fillOpacity={0.88} stroke={floor.palette.main} />
-      <text x={sx} y={top + 9} fontSize={8} fontWeight={800} fill="#ffffff">
-        {floor.name}
-      </text>
-      <text x={sx} y={top + 17.5} fontSize={6.5} fontWeight={600} fill={floor.palette.light}>
-        {floor.role}
-      </text>
-    </g>
-  );
+function NameTags({ floor }: { floor: HqFloor }) {
+  return (SPOTS[floor.id] ?? []).map((spot, index) => {
+    const agent = agentAt(floor, index);
+    if (!agent.role) return null;
+    const [sx, sy] = px(...spot);
+    const top = sy - FOOT_Y - TAG_H - 2;
+    const tag = (
+      <g textAnchor="middle">
+        <rect x={sx - TAG_W / 2} y={top} width={TAG_W} height={TAG_H} rx={4} fill="#020617" fillOpacity={0.88} stroke={agent.palette.main} />
+        <text x={sx} y={top + 9} fontSize={8} fontWeight={800} fill="#ffffff">
+          {agent.name}
+        </text>
+        <text x={sx} y={top + 17.5} fontSize={6.5} fontWeight={600} fill={agent.palette.light}>
+          {agent.role}
+        </text>
+      </g>
+    );
+    // 로봇에 이미 같은 링크가 있으므로 이름표 링크는 키보드 순서와 화면 낭독에서 뺀다.
+    return agent.href ? (
+      <Link key={index} href={agent.href} tabIndex={-1} aria-hidden="true" className="cursor-pointer">
+        {tag}
+      </Link>
+    ) : (
+      <g key={index}>{tag}</g>
+    );
+  });
 }
 
 // ─── 층 껍데기(벽, 바닥, 앞 유리) ──────────────────────────
 function FloorShell({
-  offset,
+  x,
+  y,
   onRight,
   palette,
   label,
   roof = false,
   children,
 }: {
-  offset: number;
+  x: number;
+  y: number;
   onRight: boolean;
   palette: RobotPalette;
   label: string;
@@ -915,7 +866,7 @@ function FloorShell({
   const labelX = onRight ? cornerX + 22 : cornerX - 22;
 
   return (
-    <g transform={`translate(${onRight ? FLOOR_SHIFT : 0} ${offset})`}>
+    <g transform={`translate(${x} ${y})`}>
       {!roof && (
         <g>
           <polygon points={poly([0, 0, 0], [0, ROOM_Y, 0], [0, ROOM_Y, WALL], [0, 0, WALL])} fill="#1b2538" />
@@ -1018,9 +969,73 @@ function FloorShell({
 
 const ROOF_PALETTE: RobotPalette = { main: "#64748b", light: "#cbd5e1", dark: "#334155" };
 
-export function HqBuilding({ floors, sign, label }: { floors: HqFloor[]; sign: string; label: string }) {
+function Floor({ floor, x, y, onRight }: { floor: HqFloor; x: number; y: number; onRight: boolean }) {
+  return (
+    <FloorShell x={x} y={y} onRight={onRight} palette={floor.palette} label={`${floor.level}F`}>
+      <ZoneMarks id={floor.id} palette={floor.palette} />
+      {paintOrder([
+        ...interiorFor(floor),
+        ...dividerPieces(floor.id, floor.palette),
+        ...agentPieces(floor),
+      ]).map((p) => (
+        <g key={p.key}>{p.node}</g>
+      ))}
+      <NameTags floor={floor} />
+    </FloorShell>
+  );
+}
+
+// 층 하나만 크게 볼 때 잘라 내는 범위. 층 번호표부터 앞 유리 아래까지 들어간다.
+// 번호표가 오른쪽에 붙는 층은 그만큼 오른쪽을 잘라 낸다.
+function floorView(level: number, layout: BuildingLayout) {
+  return { x: isRightFloor(level, layout) ? 34 : 0, y: 6, w: 346, h: 230 };
+}
+
+/** 한 층만 크게 그린다. */
+export function HqFloorView({ floor, label, layout }: { floor: HqFloor; label: string; layout: BuildingLayout }) {
+  const { x, y, w, h } = floorView(floor.level, layout);
+  return (
+    <svg viewBox={`${x} ${y} ${w} ${h}`} className="h-auto w-full" role="img" aria-label={label}>
+      <Floor floor={floor} x={0} y={0} onRight={isRightFloor(floor.level, layout)} />
+    </svg>
+  );
+}
+
+/** HqFloorView 가 보여 주는 범위가 건물 그림에서 차지하는 자리를 0~1 비율로 돌려준다. 확대 시작 위치용. */
+export function floorViewInBuilding(level: number, roofLevel: number, layout: BuildingLayout) {
+  const { x, y, w } = floorView(level, layout);
+  return {
+    left: (x + (isRightFloor(level, layout) ? layout.shift : 0)) / viewWidth(layout),
+    top: (y + floorOffset(level, roofLevel, layout)) / viewHeight(roofLevel, layout),
+    width: w / viewWidth(layout),
+  };
+}
+
+function withoutLinks(floor: HqFloor): HqFloor {
+  return { ...floor, href: undefined, staff: floor.staff?.map((agent) => ({ ...agent, href: undefined })) };
+}
+
+export function HqBuilding({
+  floors,
+  sign,
+  label,
+  layout,
+  onFloorClick,
+}: {
+  floors: HqFloor[];
+  sign: string;
+  label: string;
+  layout: BuildingLayout;
+  /** 있으면 빈 층을 뺀 모든 층이 방 안 어디를 눌러도 반응한다. 이때 로봇의 링크는 끈다. 키보드로 쓸 버튼은 건물 밖에 따로 둔다. */
+  onFloorClick?: (floorId: string) => void;
+}) {
   const roofLevel = floors.length + 1;
-  const viewH = viewHeight(roofLevel);
+  const viewW = viewWidth(layout);
+  const viewH = viewHeight(roofLevel, layout);
+  const place = (level: number) => {
+    const onRight = isRightFloor(level, layout);
+    return { x: onRight ? layout.shift : 0, y: floorOffset(level, roofLevel, layout), onRight };
+  };
   // 아래층부터 그려야 위층이 아래층 위로 겹쳐 보인다.
   const ordered = [...floors].sort((a, b) => a.level - b.level);
   const [leftX] = px(0, ROOM_Y);
@@ -1028,31 +1043,29 @@ export function HqBuilding({ floors, sign, label }: { floors: HqFloor[]; sign: s
 
   return (
     <svg
-      viewBox={`0 0 ${VIEW_W} ${viewH}`}
+      viewBox={`0 0 ${viewW} ${viewH}`}
       className="h-auto w-full"
       role="img"
       aria-label={label}
     >
       <g stroke="rgba(255,255,255,0.12)" strokeDasharray="3 6">
         <line x1={leftX} y1={0} x2={leftX} y2={viewH} />
-        <line x1={rightX + FLOOR_SHIFT} y1={0} x2={rightX + FLOOR_SHIFT} y2={viewH} />
+        <line x1={rightX + layout.shift} y1={0} x2={rightX + layout.shift} y2={viewH} />
       </g>
 
       {ordered.map((floor) => (
-        <FloorShell key={floor.id} offset={floorOffset(floor.level, roofLevel)} onRight={isRightFloor(floor.level)} palette={floor.palette} label={`${floor.level}F`}>
-          <ZoneMarks id={floor.id} palette={floor.palette} />
-          {paintOrder([
-            ...interiorFor(floor.id, floor.palette),
-            ...dividerPieces(floor.id, floor.palette),
-            ...agentPieces(floor),
-          ]).map((p) => (
-            <g key={p.key}>{p.node}</g>
-          ))}
-          <NameTag floor={floor} />
-        </FloorShell>
+        <g
+          key={floor.id}
+          {...(onFloorClick && !floor.vacant && {
+            onClick: () => onFloorClick(floor.id),
+            className: "cursor-pointer transition hover:brightness-125",
+          })}
+        >
+          <Floor floor={onFloorClick ? withoutLinks(floor) : floor} {...place(floor.level)} />
+        </g>
       ))}
 
-      <FloorShell offset={floorOffset(roofLevel, roofLevel)} onRight={isRightFloor(roofLevel)} palette={ROOF_PALETTE} label="RF" roof>
+      <FloorShell {...place(roofLevel)} palette={ROOF_PALETTE} label="RF" roof>
         {paintOrder(roofTerrace(sign)).map((p) => (
           <g key={p.key}>{p.node}</g>
         ))}

@@ -22,7 +22,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ContactMailButton } from "@/components/contact-mail-dialog";
 import { OfficeUserPopover } from "@/components/office-user-popover";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { OFFICE_PATH, SETUP_PATH, TEAM_OFFICE_PATH } from "@/lib/api";
+import { OFFICE_PATH, SETUP_PATH, TEAM_BUILDING_PATH, TEAM_OFFICE_PATH } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 
 const REMOTE_TOP_ICONS = [
@@ -595,10 +595,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     void useAppStore.persist.rehydrate();
   }, []);
 
-  // Agent Office 전용 사용자는 Agent Office, 5층 팀 프로젝트실, 초기 설정 말고는 들어갈 수 없다.
+  // Agent Office 전용 사용자는 Agent Office, 작업빌딩, 5층 팀 프로젝트실, 초기 설정 말고는 들어갈 수 없다.
   // 초기 설정을 마치지 않았으면 초기 설정 화면만 열린다.
   const officeOnly = loggedIn && role === "office";
-  const allowedPaths = setupRequired ? [SETUP_PATH] : [OFFICE_PATH, TEAM_OFFICE_PATH, SETUP_PATH];
+  const allowedPaths = setupRequired ? [SETUP_PATH] : [OFFICE_PATH, TEAM_BUILDING_PATH, TEAM_OFFICE_PATH, SETUP_PATH];
   const blocked = officeOnly && !allowedPaths.includes(pathname);
   const officeHome = setupRequired ? SETUP_PATH : OFFICE_PATH;
 

@@ -5,6 +5,8 @@ export const API_URL =
 
 // Agent Office 전용 사용자만 들어갈 수 있는 화면
 export const OFFICE_PATH = "/admin";
+// 작업빌딩. 5층 팀 프로젝트실로 들어가는 길이라 Agent Office 전용 사용자도 볼 수 있다.
+export const TEAM_BUILDING_PATH = "/admin/building";
 // 5층 팀 프로젝트실. Agent Office 전용 사용자도 들어갈 수 있다.
 export const TEAM_OFFICE_PATH = "/admin/team";
 // 초대받은 팀원이 처음 로그인하면 보는 초기 설정 화면

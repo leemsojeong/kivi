@@ -4,11 +4,12 @@ export type RobotPalette = {
   dark: string;
 };
 
-export type RobotGear = "antenna" | "dish" | "bell" | "propeller";
+export type RobotGear = "antenna" | "dish" | "bell" | "propeller" | "cap";
 export type RobotItem = "clipboard" | "cube" | "chart" | "envelope";
 
 const DEPTH = 7;
 const EYE_COLOR = "#67e8f9";
+const CAP_PALETTE: RobotPalette = { main: "#ef4444", light: "#fca5a5", dark: "#991b1b" };
 
 function Voxel({
   x,
@@ -67,6 +68,18 @@ function Gear({ gear, palette }: { gear: RobotGear; palette: RobotPalette }) {
         <path d="M54 29 Q54 15 63 15 Q72 15 72 29 Z" fill="#fbbf24" />
         <rect x={52} y={27} width={22} height={4} rx={1} fill="#d97706" />
         <circle cx={63} cy={13} r={3} fill="#fde68a" />
+      </g>
+    );
+  }
+  if (gear === "cap") {
+    // 머리 윗부분을 덮는 빨간 야구 모자. 앞면에 게임 패드의 방향 버튼을 그린다.
+    return (
+      <g>
+        <Voxel x={34} y={18} w={50} h={17} palette={CAP_PALETTE} />
+        <circle cx={62} cy={14} r={3} fill={CAP_PALETTE.dark} />
+        <rect x={56} y={24} width={10} height={3.5} rx={0.8} fill="#ffffff" />
+        <rect x={59.25} y={20.75} width={3.5} height={10} rx={0.8} fill="#ffffff" />
+        <Voxel x={24} y={35} w={62} h={4} palette={CAP_PALETTE} />
       </g>
     );
   }
